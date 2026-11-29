@@ -37,7 +37,6 @@ import com.biopatternsg.infrastructure.mongo.KbObjectCollection;
 import com.biopatternsg.infrastructure.mongo.PathwayCollection;
 import com.biopatternsg.infrastructure.mongo.PathwayGraphCollection;
 import org.bson.types.ObjectId;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,13 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class PathwayMapperTest {
-
-    private PathwayMapper mapper;
-
-    @BeforeEach
-    void setUp() {
-        mapper = new PathwayMapper();
-    }
 
     @Test
     @DisplayName("Should map BiologicalPathway to PathwayCollection and back to model")
@@ -78,7 +70,7 @@ class PathwayMapperTest {
                 ))
                 .build();
 
-        PathwayCollection entity = mapper.toEntity(model);
+        PathwayCollection entity = PathwayMapper.modelToCollection(model);
         assertNotNull(entity);
         assertEquals("p-123", entity.getPipelineId());
         assertEquals("user-test", entity.getUser());
@@ -89,7 +81,7 @@ class PathwayMapperTest {
         assertEquals("ligand", entity.getObjects().get(0).getRole());
 
         entity.id = new ObjectId();
-        BiologicalPathway convertedBack = mapper.toModel(entity);
+        BiologicalPathway convertedBack = PathwayMapper.collectionToModel(entity);
         assertNotNull(convertedBack);
         assertEquals(entity.id.toHexString(), convertedBack.getId());
         assertEquals("p-123", convertedBack.getPipelineId());
@@ -137,7 +129,7 @@ class PathwayMapperTest {
                 .favorite(true)
                 .build();
 
-        GroupedPathwayCollection entity = mapper.toGroupedEntity(model);
+        GroupedPathwayCollection entity = GroupedPathwayMapper.modelToCollection(model);
         assertNotNull(entity);
         entity.id = new ObjectId();
         assertEquals("pipe-g-1", entity.getPipelineId());
@@ -148,7 +140,7 @@ class PathwayMapperTest {
         assertEquals(List.of("99999"), entity.getSteps().get(0).getEvents().get(0).getPubmedIds());
         assertEquals(true, entity.getFavorite());
 
-        GroupedPathway back = mapper.toGroupedModel(entity);
+        GroupedPathway back = GroupedPathwayMapper.collectionToModel(entity);
         assertNotNull(back);
         assertEquals(entity.id.toHexString(), back.getId());
         assertEquals("A->B->C", back.getGroupId());
@@ -168,7 +160,7 @@ class PathwayMapperTest {
                 .groups(List.of(back))
                 .build();
 
-        GroupedPathwaysResponseDTO pageDTO = mapper.toGroupedPathwaysResponseDTO(pageModel);
+        GroupedPathwaysResponseDTO pageDTO = GroupedPathwayMapper.modelToResponse(pageModel);
         assertNotNull(pageDTO);
         assertEquals("pipe-g-1", pageDTO.getPipelineId());
         assertEquals(10L, pageDTO.getTotalRawPathways());
@@ -198,7 +190,7 @@ class PathwayMapperTest {
                 ))
                 .build();
 
-        PathwayGraphCollection entity = mapper.toEntity(graph);
+        PathwayGraphCollection entity = PathwayGraphMapper.modelToCollection(graph);
         assertNotNull(entity);
         assertEquals("p-graph", entity.getPipelineId());
         assertEquals(17766, entity.getTotalPathways());
@@ -206,7 +198,7 @@ class PathwayMapperTest {
         assertEquals(1, entity.getEdges().size());
         assertEquals(42L, entity.getEdges().get(0).getPathwayCount());
 
-        PathwayGraph converted = mapper.toModel(entity);
+        PathwayGraph converted = PathwayGraphMapper.collectionToModel(entity);
         assertNotNull(converted);
         assertEquals("p-graph", converted.getPipelineId());
         assertEquals(17766, converted.getTotalPathways());
@@ -225,7 +217,7 @@ class PathwayMapperTest {
         kbEvent.setSecond("IRF7");
         kbEvent.setPubmedIds(List.of("12345", "67890"));
 
-        PathwayEvent eventModel = mapper.toEventModel(kbEvent);
+        PathwayEvent eventModel = PathwayMapper.kbEventCollectionToModel(kbEvent);
         assertNotNull(eventModel);
         assertEquals(kbEvent.id.toHexString(), eventModel.getId());
         assertEquals("IFNA1", eventModel.getFirst());
@@ -241,7 +233,7 @@ class PathwayMapperTest {
         kbObj.setBiotypes(List.of("protein"));
         kbObj.setRoles(List.of("protein", "transcription_factor"));
 
-        KbObject objModel = mapper.toKbObjectModel(kbObj);
+        KbObject objModel = PathwayMapper.kbObjectCollectionToModel(kbObj);
         assertNotNull(objModel);
         assertEquals("pipe-1", objModel.getPipelineId());
         assertEquals("IRF7", objModel.getName());
@@ -262,7 +254,7 @@ class PathwayMapperTest {
                         .build())
                 .build();
 
-        PathwayInferenceResponseDTO dto = mapper.toResponseDTO(result);
+        PathwayInferenceResponseDTO dto = PathwayMapper.modelToResponse(result);
         assertNotNull(dto);
         assertEquals("SUCCESS", dto.getStatus());
         assertEquals("p-dynamic", dto.getPipelineId());
@@ -290,7 +282,7 @@ class PathwayMapperTest {
                 ))
                 .build();
 
-        PathwayGraphResponseDTO dto = mapper.toGraphResponseDTO(graph);
+        PathwayGraphResponseDTO dto = PathwayGraphMapper.modelToResponse(graph);
         assertNotNull(dto);
         assertEquals("p-graph-dto", dto.getPipelineId());
         assertEquals("user-02", dto.getUser());
@@ -389,7 +381,7 @@ class PathwayMapperTest {
                 .build();
 
         List<BiologicalPathway> inputList = List.of(p1, p2, p3, p4);
-        List<GroupedPathwayDTO> groups = mapper.groupPathways(inputList, Map.of("A", "ligand", "D", "transcription_factor"));
+        List<GroupedPathwayDTO> groups = GroupedPathwayMapper.groupPathways(inputList, Map.of("A", "ligand", "D", "transcription_factor"));
 
         assertNotNull(groups);
         assertEquals(3, groups.size(), "Should produce exactly 3 groups (A->B->C->D, A->C->B->D, and A->B->C)");
@@ -459,7 +451,7 @@ class PathwayMapperTest {
                 .build();
 
         // Page 0, Size 2 (out of 3 groups)
-        GroupedPathwaysResponseDTO response = mapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2, p3), Map.of(), 0, 2);
+        GroupedPathwaysResponseDTO response = GroupedPathwayMapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2, p3), Map.of(), 0, 2);
         assertNotNull(response);
         assertEquals("p-test", response.getPipelineId());
         assertEquals(3L, response.getTotalRawPathways());
@@ -469,7 +461,7 @@ class PathwayMapperTest {
         assertEquals(2, response.getGroups().size());
 
         // Page 1, Size 2 (remaining 1 group)
-        GroupedPathwaysResponseDTO page1 = mapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2, p3), Map.of(), 1, 2);
+        GroupedPathwaysResponseDTO page1 = GroupedPathwayMapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2, p3), Map.of(), 1, 2);
         assertEquals(1, page1.getGroups().size());
         assertEquals("C->D", page1.getGroups().get(0).getGroupId());
     }
@@ -515,7 +507,7 @@ class PathwayMapperTest {
                 "ev-3", List.of("44444")
         );
 
-        List<GroupedPathwayDTO> groups = mapper.groupPathways(List.of(p1, p2), Map.of(), pubmedMap);
+        List<GroupedPathwayDTO> groups = GroupedPathwayMapper.groupPathways(List.of(p1, p2), Map.of(), pubmedMap);
         assertNotNull(groups);
         assertEquals(1, groups.size());
 
@@ -545,7 +537,7 @@ class PathwayMapperTest {
         assertEquals("activates", step2.getEvents().get(0).getRelation());
         assertEquals(List.of("33333"), step2.getEvents().get(0).getPubmedIds());
 
-        GroupedPathwaysResponseDTO dtoResponse = mapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2), Map.of(), pubmedMap, 0, 10);
+        GroupedPathwaysResponseDTO dtoResponse = GroupedPathwayMapper.toGroupedPathwaysResponseDTO("p-test", List.of(p1, p2), Map.of(), pubmedMap, 0, 10);
         assertNotNull(dtoResponse);
         assertEquals(1, dtoResponse.getGroups().size());
         assertEquals(List.of("11111", "22222"), dtoResponse.getGroups().get(0).getSteps().get(0).getEvents().get(0).getPubmedIds());

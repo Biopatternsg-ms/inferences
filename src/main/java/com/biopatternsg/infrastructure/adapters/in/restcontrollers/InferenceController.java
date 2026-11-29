@@ -38,7 +38,9 @@ import com.biopatternsg.infrastructure.dtos.PathwayInferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.PathwayInferenceResponseDTO;
 import com.biopatternsg.infrastructure.dtos.SaveClosingObjectsRequestDTO;
 import com.biopatternsg.infrastructure.dtos.UpdateBiologicalObjectsRequestDTO;
+import com.biopatternsg.infrastructure.mapper.GroupedPathwayMapper;
 import com.biopatternsg.infrastructure.mapper.InferenceMapper;
+import com.biopatternsg.infrastructure.mapper.PathwayGraphMapper;
 import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.Valid;
@@ -81,9 +83,7 @@ import java.util.concurrent.CompletableFuture;
 public class InferenceController {
 
     private final InferenceUseCase inferenceUseCase;
-    private final InferenceMapper inferenceMapper;
     private final InferPathways inferPathways;
-    private final PathwayMapper pathwayMapper;
     private final FindRoles findRoles;
     private final GetBiologicalObjects getBiologicalObjects;
     private final UpdateBiologicalObjects updateBiologicalObjects;
@@ -187,7 +187,7 @@ public class InferenceController {
                     request.getMaxDepth()
             );
 
-            PathwayInferenceResponseDTO response = pathwayMapper.toResponseDTO(result);
+            PathwayInferenceResponseDTO response = PathwayMapper.modelToResponse(result);
             return Response.ok(response).build();
 
         } catch (IllegalArgumentException e) {
@@ -224,7 +224,7 @@ public class InferenceController {
     public Response getPathwayGraphByPipelineId(@PathParam("pipelineId") String pipelineId) {
         log.info("Fetching pathway graph from pathway_graphs for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         return inferPathways.getPathwayGraph(pipelineId)
-                .map(pathwayMapper::toGraphResponseDTO)
+                .map(PathwayGraphMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND)
                         .entity(Map.of("status", "NOT_FOUND", "message", "Pathway graph not found for pipelineId: " + pipelineId))
@@ -283,7 +283,7 @@ public class InferenceController {
                     .build();
         }
 
-        GroupedPathwaysResponseDTO response = pathwayMapper.toGroupedPathwaysResponseDTO(pageModel);
+        GroupedPathwaysResponseDTO response = GroupedPathwayMapper.modelToResponse(pageModel);
         return Response.ok(response).build();
     }
 
@@ -382,9 +382,9 @@ public class InferenceController {
     })
     public Response createInference(@Valid InferenceRequestDTO requestDTO, @HeaderParam("x-user-id") String userId) {
         log.info("Received request to save inference configuration for pipeline: {}", LogSanitizer.sanitize(requestDTO.getPipelineId()));
-        Inference domainModel = inferenceMapper.toModel(requestDTO);
+        Inference domainModel = InferenceMapper.requestToModel(requestDTO);
         Inference saved = inferenceUseCase.createInference(domainModel, userId);
-        InferenceResponseDTO responseDTO = inferenceMapper.toResponseDTO(saved);
+        InferenceResponseDTO responseDTO = InferenceMapper.modelToResponse(saved);
         return Response.created(URI.create("/inferences/" + responseDTO.getId())).entity(responseDTO).build();
     }
 
@@ -401,7 +401,7 @@ public class InferenceController {
     })
     public Response getByPipelineId(@PathParam("pipelineId") String pipelineId) {
         return inferenceUseCase.getByPipelineId(pipelineId)
-                .map(inferenceMapper::toResponseDTO)
+                .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }
@@ -415,7 +415,7 @@ public class InferenceController {
     )
     public Response getAllInferences() {
         List<InferenceResponseDTO> list = inferenceUseCase.getAllInferences().stream()
-                .map(inferenceMapper::toResponseDTO)
+                .map(InferenceMapper::modelToResponse)
                 .toList();
         return Response.ok(list).build();
     }
@@ -433,7 +433,7 @@ public class InferenceController {
     })
     public Response getInferenceById(@PathParam("id") String id) {
         return inferenceUseCase.getInferenceById(id)
-                .map(inferenceMapper::toResponseDTO)
+                .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
     }

@@ -20,6 +20,8 @@ import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
+import com.biopatternsg.infrastructure.mapper.GroupedPathwayMapper;
+import com.biopatternsg.infrastructure.mapper.PathwayGraphMapper;
 import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import com.biopatternsg.infrastructure.mongo.GroupedPathwayCollection;
 import com.biopatternsg.infrastructure.mongo.PathwayCollection;
@@ -47,8 +49,6 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
 
     private static final int BATCH_SIZE = 5000;
     private static final int GROUPED_BATCH_SIZE = 1000;
-
-    private final PathwayMapper pathwayMapper;
 
     @PostConstruct
     void initIndexes() {
@@ -83,7 +83,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             int end = Math.min(i + BATCH_SIZE, total);
             List<PathwayCollection> batchEntities = new ArrayList<>(end - i);
             for (int j = i; j < end; j++) {
-                batchEntities.add(pathwayMapper.toEntity(pathways.get(j)));
+                batchEntities.add(PathwayMapper.modelToCollection(pathways.get(j)));
             }
             persist(batchEntities);
             log.info("[MONGO BATCH] Persisted batch {}/{} ({}/{} pathways)",
@@ -107,7 +107,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             int end = Math.min(i + GROUPED_BATCH_SIZE, total);
             List<GroupedPathwayCollection> batchEntities = new ArrayList<>(end - i);
             for (int j = i; j < end; j++) {
-                batchEntities.add(pathwayMapper.toGroupedEntity(groupedPathways.get(j)));
+                batchEntities.add(GroupedPathwayMapper.modelToCollection(groupedPathways.get(j)));
             }
             GroupedPathwayCollection.persist(batchEntities);
             log.info("[MONGO GROUPED BATCH] Persisted batch {}/{} ({}/{} grouped pathways)",
@@ -123,7 +123,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             return;
         }
         PathwayGraphCollection existing = PathwayGraphCollection.find("pipelineId", graph.getPipelineId()).firstResult();
-        PathwayGraphCollection entity = pathwayMapper.toEntity(graph);
+        PathwayGraphCollection entity = PathwayGraphMapper.modelToCollection(graph);
         if (existing != null) {
             entity.id = existing.id;
             entity.update();
@@ -139,7 +139,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             return Optional.empty();
         }
         PathwayGraphCollection entity = PathwayGraphCollection.find("pipelineId", pipelineId).firstResult();
-        return Optional.ofNullable(entity).map(pathwayMapper::toModel);
+        return Optional.ofNullable(entity).map(PathwayGraphMapper::collectionToModel);
     }
 
     @Override
@@ -160,7 +160,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             panacheQuery = panacheQuery.page(Page.of(page, size));
         }
         return panacheQuery.list().stream()
-                .map(pathwayMapper::toModel)
+                .map(PathwayMapper::collectionToModel)
                 .toList();
     }
 
@@ -184,7 +184,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             panacheQuery = panacheQuery.page(Page.of(page, size));
         }
         return panacheQuery.list().stream()
-                .map(pathwayMapper::toGroupedModel)
+                .map(GroupedPathwayMapper::collectionToModel)
                 .toList();
     }
 
