@@ -22,6 +22,7 @@ import com.biopatternsg.domain.model.GroupedPathwayObject;
 import com.biopatternsg.domain.model.GroupedPathwayStep;
 import com.biopatternsg.domain.model.GroupedPathwayStepEvent;
 import com.biopatternsg.domain.model.PathwayEvent;
+import com.biopatternsg.domain.model.PathwayGroupingRequest;
 import com.biopatternsg.domain.model.PathwayObject;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -34,42 +35,53 @@ import java.util.Map;
 @ApplicationScoped
 public class PathwayGroupingServiceImpl implements PathwayGroupingService {
 
-    @Override
-    public List<GroupedPathway> buildGroupedPathways(
+    private record GroupKeyMetadata(String groupKey, String groupId, List<String> orderedObjectNames) {
+    }
+
+    private record GroupInitContext(
             String pipelineId,
             String user,
-            List<BiologicalPathway> pathways,
+            String groupId,
+            List<String> orderedObjectNames,
+            List<PathwayEvent> events,
+            Map<String, String> pathwayObjectRoles,
             Map<String, String> roleOverrides,
-            Map<String, List<String>> eventPubmedMap) {
-        if (pathways == null || pathways.isEmpty()) {
+            Instant createdAt
+    ) {
+    }
+
+    private record StepEventContext(
+            GroupedPathwayStep step,
+            String eventId,
+            String relation,
+            List<String> pubmedIds
+    ) {
+    }
+
+    @Override
+    public List<GroupedPathway> buildGroupedPathways(PathwayGroupingRequest request) {
+        if (request == null || request.pathways().isEmpty()) {
             return List.of();
         }
 
         Map<String, GroupedPathway> groupsMap = new LinkedHashMap<>();
         Instant createdAt = Instant.now();
 
-        for (BiologicalPathway pathway : pathways) {
+        for (BiologicalPathway pathway : request.pathways()) {
             if (pathway == null || pathway.getEvents() == null || pathway.getEvents().isEmpty()) {
                 continue;
             }
             List<PathwayEvent> events = pathway.getEvents();
             Map<String, String> pathwayObjectRoles = extractObjectRoles(pathway);
+            GroupKeyMetadata meta = buildGroupKeyAndOrderedObjects(events);
 
-            int length = events.size();
-            StringBuilder keyBuilder = new StringBuilder().append(length).append("|");
-            List<String> orderedObjectNames = new ArrayList<>(length + 1);
-            boolean isContiguousChain = buildGroupKeyAndOrderedObjects(events, length, keyBuilder, orderedObjectNames);
+            GroupInitContext initCtx = new GroupInitContext(
+                    request.pipelineId(), request.user(), meta.groupId(),
+                    meta.orderedObjectNames(), events, pathwayObjectRoles,
+                    request.roleOverrides(), createdAt);
 
-            String groupKey = keyBuilder.toString();
-            String groupId = isContiguousChain
-                    ? String.join("->", orderedObjectNames)
-                    : keyBuilder.substring(keyBuilder.indexOf("|") + 1);
-
-            GroupedPathway group = groupsMap.computeIfAbsent(groupKey,
-                    k -> initializeGroup(pipelineId, user, groupId, length, orderedObjectNames,
-                            events, pathwayObjectRoles, roleOverrides, createdAt));
-
-            accumulatePathwayIntoGroup(group, events, roleOverrides, eventPubmedMap);
+            GroupedPathway group = groupsMap.computeIfAbsent(meta.groupKey(), k -> initializeGroup(initCtx));
+            accumulatePathwayIntoGroup(group, events, request);
         }
 
         return new ArrayList<>(groupsMap.values());
@@ -87,12 +99,12 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
         return pathwayObjectRoles;
     }
 
-    private static boolean buildGroupKeyAndOrderedObjects(
-            List<PathwayEvent> events,
-            int length,
-            StringBuilder keyBuilder,
-            List<String> orderedObjectNames) {
+    private static GroupKeyMetadata buildGroupKeyAndOrderedObjects(List<PathwayEvent> events) {
+        int length = events.size();
+        StringBuilder keyBuilder = new StringBuilder().append(length).append("|");
+        List<String> orderedObjectNames = new ArrayList<>(length + 1);
         boolean isContiguousChain = true;
+
         for (int i = 0; i < length; i++) {
             PathwayEvent ev = events.get(i);
             String first = ev.getFirst() != null ? ev.getFirst() : "";
@@ -111,25 +123,22 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
             }
             orderedObjectNames.add(second);
         }
-        return isContiguousChain;
+
+        String groupKey = keyBuilder.toString();
+        String groupId = isContiguousChain
+                ? String.join("->", orderedObjectNames)
+                : keyBuilder.substring(keyBuilder.indexOf("|") + 1);
+        return new GroupKeyMetadata(groupKey, groupId, orderedObjectNames);
     }
 
-    private static GroupedPathway initializeGroup(
-            String pipelineId,
-            String user,
-            String groupId,
-            int length,
-            List<String> orderedObjectNames,
-            List<PathwayEvent> events,
-            Map<String, String> pathwayObjectRoles,
-            Map<String, String> roleOverrides,
-            Instant createdAt) {
-        List<GroupedPathwayObject> objects = new ArrayList<>(orderedObjectNames.size());
-        for (int i = 0; i < orderedObjectNames.size(); i++) {
-            String name = orderedObjectNames.get(i);
-            String role = (roleOverrides != null && roleOverrides.containsKey(name))
-                    ? roleOverrides.get(name)
-                    : pathwayObjectRoles.getOrDefault(name, "protein");
+    private static GroupedPathway initializeGroup(GroupInitContext ctx) {
+        int length = ctx.events().size();
+        List<GroupedPathwayObject> objects = new ArrayList<>(ctx.orderedObjectNames().size());
+        for (int i = 0; i < ctx.orderedObjectNames().size(); i++) {
+            String name = ctx.orderedObjectNames().get(i);
+            String role = ctx.roleOverrides().containsKey(name)
+                    ? ctx.roleOverrides().get(name)
+                    : ctx.pathwayObjectRoles().getOrDefault(name, "protein");
             objects.add(GroupedPathwayObject.builder()
                     .name(name)
                     .role(role)
@@ -139,7 +148,7 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
 
         List<GroupedPathwayStep> steps = new ArrayList<>(length);
         for (int i = 0; i < length; i++) {
-            PathwayEvent ev = events.get(i);
+            PathwayEvent ev = ctx.events().get(i);
             steps.add(GroupedPathwayStep.builder()
                     .position(i + 1)
                     .first(ev.getFirst())
@@ -150,32 +159,31 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
         }
 
         return GroupedPathway.builder()
-                .pipelineId(pipelineId)
-                .user(user)
-                .groupId(groupId)
+                .pipelineId(ctx.pipelineId())
+                .user(ctx.user())
+                .groupId(ctx.groupId())
                 .length(length)
-                .startObject(events.get(0).getFirst())
-                .endObject(events.get(length - 1).getSecond())
+                .startObject(ctx.events().get(0).getFirst())
+                .endObject(ctx.events().get(length - 1).getSecond())
                 .pathwaysCount(0)
                 .objects(objects)
                 .relations(new ArrayList<>())
                 .steps(steps)
                 .relationCombinations(new ArrayList<>())
                 .eventIdCombinations(new ArrayList<>())
-                .createdAt(createdAt)
+                .createdAt(ctx.createdAt())
                 .build();
     }
 
     private static void accumulatePathwayIntoGroup(
             GroupedPathway group,
             List<PathwayEvent> events,
-            Map<String, String> roleOverrides,
-            Map<String, List<String>> eventPubmedMap) {
+            PathwayGroupingRequest request) {
         group.setPathwaysCount(group.getPathwaysCount() + 1);
 
         for (GroupedPathwayObject obj : group.getObjects()) {
-            if (roleOverrides != null && roleOverrides.containsKey(obj.getName())) {
-                obj.setRole(roleOverrides.get(obj.getName()));
+            if (request.roleOverrides().containsKey(obj.getName())) {
+                obj.setRole(request.roleOverrides().get(obj.getName()));
             }
         }
 
@@ -196,8 +204,8 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
                 if (!step.getRelations().contains(rel)) {
                     step.getRelations().add(rel);
                 }
-                List<String> pmids = resolvePubmedIds(ev, evId, rel, step, eventPubmedMap);
-                mergeStepEvent(step, evId, rel, pmids);
+                List<String> pmids = resolvePubmedIds(ev, step, request.eventPubmedMap());
+                mergeStepEvent(new StepEventContext(step, evId, rel, pmids));
                 combination.add(rel);
             } else {
                 combination.add("");
@@ -215,47 +223,43 @@ public class PathwayGroupingServiceImpl implements PathwayGroupingService {
 
     private static List<String> resolvePubmedIds(
             PathwayEvent ev,
-            String evId,
-            String rel,
             GroupedPathwayStep step,
             Map<String, List<String>> eventPubmedMap) {
         if (ev.getPubmedIds() != null && !ev.getPubmedIds().isEmpty()) {
             return ev.getPubmedIds();
         }
-        if (eventPubmedMap == null) {
+        if (eventPubmedMap == null || eventPubmedMap.isEmpty()) {
             return List.of();
         }
+        String evId = ev.getId() != null ? ev.getId() : "";
+        String rel = ev.getRelation() != null ? ev.getRelation().trim().toLowerCase() : "";
         String compositeKey = (step.getFirst() != null ? step.getFirst().trim().toLowerCase() : "")
-                + "|" + rel.trim().toLowerCase()
+                + "|" + rel
                 + "|" + (step.getSecond() != null ? step.getSecond().trim().toLowerCase() : "");
         return eventPubmedMap.getOrDefault(evId, eventPubmedMap.getOrDefault(compositeKey, List.of()));
     }
 
-    private static void mergeStepEvent(
-            GroupedPathwayStep step,
-            String evId,
-            String rel,
-            List<String> pmids) {
+    private static void mergeStepEvent(StepEventContext ctx) {
         GroupedPathwayStepEvent existingEvent = null;
-        for (GroupedPathwayStepEvent se : step.getEvents()) {
-            if (rel.equals(se.getRelation())) {
+        for (GroupedPathwayStepEvent se : ctx.step().getEvents()) {
+            if (ctx.relation().equals(se.getRelation())) {
                 existingEvent = se;
                 break;
             }
         }
         if (existingEvent == null) {
-            step.getEvents().add(GroupedPathwayStepEvent.builder()
-                    .id(evId)
-                    .relation(rel)
-                    .pubmedIds(pmids != null ? new ArrayList<>(pmids) : new ArrayList<>())
+            ctx.step().getEvents().add(GroupedPathwayStepEvent.builder()
+                    .id(ctx.eventId())
+                    .relation(ctx.relation())
+                    .pubmedIds(ctx.pubmedIds() != null ? new ArrayList<>(ctx.pubmedIds()) : new ArrayList<>())
                     .build());
             return;
         }
-        if ((existingEvent.getId() == null || existingEvent.getId().isBlank()) && !evId.isBlank()) {
-            existingEvent.setId(evId);
+        if ((existingEvent.getId() == null || existingEvent.getId().isBlank()) && !ctx.eventId().isBlank()) {
+            existingEvent.setId(ctx.eventId());
         }
-        if (pmids != null) {
-            for (String pmid : pmids) {
+        if (ctx.pubmedIds() != null) {
+            for (String pmid : ctx.pubmedIds()) {
                 if (!existingEvent.getPubmedIds().contains(pmid)) {
                     existingEvent.getPubmedIds().add(pmid);
                 }

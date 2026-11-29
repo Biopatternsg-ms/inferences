@@ -16,6 +16,10 @@
 package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.DynamicInferenceInput;
+import com.biopatternsg.domain.model.DynamicRunnerContext;
+import com.biopatternsg.domain.model.LegacyDfsState;
+import com.biopatternsg.domain.model.LegacySearchContext;
+import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
 import com.biopatternsg.domain.util.LogSanitizer;
@@ -78,14 +82,10 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
     }
 
     @Override
-    public PrologExtractedEvents executeDynamicProlog(
-            DynamicInferenceInput input,
-            String objectsPrologContent,
-            String kbPrologContent,
-            boolean hasClosingFilter,
-            int timeoutSeconds) {
+    public PrologExtractedEvents executeDynamicProlog(PrologDynamicExecutionRequest request) {
+        DynamicInferenceInput input = request.input();
         String pipelineId = input.getPipelineId() != null ? input.getPipelineId() : "anon";
-        int effectiveTimeout = timeoutSeconds > 0 ? timeoutSeconds : this.timeoutSeconds;
+        int effectiveTimeout = request.timeoutSeconds() > 0 ? request.timeoutSeconds() : this.timeoutSeconds;
         boolean acquired = false;
         Path ramDir = null;
 
@@ -97,10 +97,10 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
 
             ramDir = Files.createTempDirectory("biopatterns_infer_" + pipelineId + "_");
             Path objFile = ramDir.resolve("pathwaysObjects.pl");
-            Files.writeString(objFile, objectsPrologContent);
+            Files.writeString(objFile, request.objectsPrologContent());
 
             Path kbFile = ramDir.resolve("kBase_optimized.pl");
-            Files.writeString(kbFile, kbPrologContent);
+            Files.writeString(kbFile, request.kbPrologContent());
 
             Path iniciosFile = ramDir.resolve("inicios.json");
             Path finalesFile = ramDir.resolve("finales.json");
@@ -108,10 +108,10 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
             Path evEspFile = ramDir.resolve("evento_especial.json");
             Path finEspFile = ramDir.resolve("final_especial.json");
 
-            String closingFilter = hasClosingFilter ? "    closing_obj(B),\n" : "";
-            String runnerContent = buildDynamicRunnerScript(
+            String closingFilter = request.hasClosingFilter() ? "    closing_obj(B),\n" : "";
+            String runnerContent = buildDynamicRunnerScript(new DynamicRunnerContext(
                     objFile, kbFile, iniciosFile, finalesFile, intermediosFile, evEspFile, finEspFile,
-                    closingFilter, input);
+                    closingFilter, input));
 
             Path runnerFile = ramDir.resolve("dump_runner.pl");
             Files.writeString(runnerFile, runnerContent);
@@ -194,14 +194,14 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
 
             List<String> generatedPathways = new ArrayList<>();
             List<List<String>> generatedObjects = new ArrayList<>();
-            collectShortLegacyPathways(objEnlace, objCierre, eventoEspecialMap, finalEspecialMap,
-                    listaInicio, generatedPathways, generatedObjects);
+            LegacySearchContext legacyCtx = new LegacySearchContext(
+                    objEnlace, objCierre, intermediosMap, eventoEspecialMap, finalEspecialMap,
+                    ftList, listaInicio, listaFin, new ArrayList<>(objCierre),
+                    generatedPathways, generatedObjects);
+            collectShortLegacyPathways(legacyCtx);
 
-            List<String> objC = new ArrayList<>(objCierre);
             for (String enlace : objEnlace) {
-                intermediosDFSLegacy(new ArrayList<>(), enlace, "", 0, objCierre,
-                        intermediosMap, ftList, listaInicio, listaFin, objC,
-                        generatedPathways, generatedObjects);
+                intermediosDFSLegacy(legacyCtx, new ArrayList<>(), new LegacyDfsState(enlace, "", 0));
             }
 
             Set<String> seen = new HashSet<>();
@@ -241,16 +241,8 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
         return fallback;
     }
 
-    private String buildDynamicRunnerScript(
-            Path objFile,
-            Path kbFile,
-            Path iniciosFile,
-            Path finalesFile,
-            Path intermediosFile,
-            Path evEspFile,
-            Path finEspFile,
-            String closingFilter,
-            DynamicInferenceInput input) {
+    private String buildDynamicRunnerScript(DynamicRunnerContext ctx) {
+        DynamicInferenceInput input = ctx.input();
         String runnerTemplate = """
 :- style_check(-discontiguous).
 :- use_module(library(http/json)).
@@ -321,20 +313,20 @@ run :-
 """;
 
         return runnerTemplate
-                .replace("{obj_file}", normalizePath(objFile.toString()))
-                .replace("{kb_file}", normalizePath(kbFile.toString()))
+                .replace("{obj_file}", normalizePath(ctx.objFile().toString()))
+                .replace("{kb_file}", normalizePath(ctx.kbFile().toString()))
                 .replace("{start_first_roles}", buildStartRoleDisjunction(input.getStartFirstRoles(), "A", "ligand"))
                 .replace("{start_second_roles}", buildStartRoleDisjunction(input.getStartSecondRoles(), "B", "protein"))
                 .replace("{intermediate_first_roles}", buildStartRoleDisjunction(input.getIntermediateFirstRoles(), "A", "protein"))
                 .replace("{intermediate_second_roles}", buildStartRoleDisjunction(input.getIntermediateSecondRoles(), "B", "protein"))
                 .replace("{end_first_roles}", buildStartRoleDisjunction(input.getEndFirstRoles(), "A", "protein"))
                 .replace("{end_second_roles}", buildStartRoleDisjunction(input.getEndSecondRoles(), "B", "protein"))
-                .replace("{closing_filter}", closingFilter)
-                .replace("{inicios_file}", normalizePath(iniciosFile.toString()))
-                .replace("{finales_file}", normalizePath(finalesFile.toString()))
-                .replace("{intermedios_file}", normalizePath(intermediosFile.toString()))
-                .replace("{ev_esp_file}", normalizePath(evEspFile.toString()))
-                .replace("{fin_esp_file}", normalizePath(finEspFile.toString()));
+                .replace("{closing_filter}", ctx.closingFilter())
+                .replace("{inicios_file}", normalizePath(ctx.iniciosFile().toString()))
+                .replace("{finales_file}", normalizePath(ctx.finalesFile().toString()))
+                .replace("{intermedios_file}", normalizePath(ctx.intermediosFile().toString()))
+                .replace("{ev_esp_file}", normalizePath(ctx.evEspFile().toString()))
+                .replace("{fin_esp_file}", normalizePath(ctx.finEspFile().toString()));
     }
 
     public static String buildStartRoleDisjunction(List<String> roles, String variableName, String defaultPredicate) {
@@ -506,34 +498,27 @@ run :-
         return map;
     }
 
-    private void collectShortLegacyPathways(
-            List<String> objEnlace,
-            List<String> objCierre,
-            Map<String, List<String>> eventoEspecialMap,
-            Map<String, List<String>> finalEspecialMap,
-            List<String> listaInicio,
-            List<String> generatedPathways,
-            List<List<String>> generatedObjects) {
-        for (String e : objEnlace) {
-            for (String f : objCierre) {
-                for (String evento : eventoEspecialMap.getOrDefault(e + "->" + f, Collections.emptyList())) {
+    private void collectShortLegacyPathways(LegacySearchContext ctx) {
+        for (String e : ctx.objEnlace()) {
+            for (String f : ctx.objCierre()) {
+                for (String evento : ctx.eventoEspecialMap().getOrDefault(e + "->" + f, Collections.emptyList())) {
                     String fin = e + "," + evento + "," + f;
                     String[] sep = fin.split(",");
                     String classified = classifyEvent(sep[1]);
                     if ("interact".equals(sep[1]) || "bind".equals(sep[1]) || "regulate".equals(classified) || "inhibit".equals(classified)) {
-                        for (String i : listaInicio) {
+                        for (String i : ctx.listaInicio()) {
                             String[] sep1 = i.split(",");
                             if (e.equals(sep1[2]) && !f.equals(sep1[0])) {
                                 String patron = i + ";" + fin;
-                                generatedPathways.add(patron);
-                                generatedObjects.add(listObjectsPatron(patron));
+                                ctx.generatedPathways().add(patron);
+                                ctx.generatedObjects().add(listObjectsPatron(patron));
                             }
                         }
                     }
-                    for (String inEv : listaInicio) {
+                    for (String inEv : ctx.listaInicio()) {
                         String[] sep1 = inEv.split(",");
-                        for (String c : objCierre) {
-                            for (String fe : finalEspecialMap.getOrDefault(sep1[0] + "->" + c, Collections.emptyList())) {
+                        for (String c : ctx.objCierre()) {
+                            for (String fe : ctx.finalEspecialMap().getOrDefault(sep1[0] + "->" + c, Collections.emptyList())) {
                                 String feClassified = classifyEvent(fe);
                                 if (e.equals(sep1[2]) && sep[2].equals(c) && ("regulate".equals(feClassified) || "inhibit".equals(feClassified))) {
                                     String eFin = sep1[0] + "," + fe + "," + c;
@@ -541,8 +526,8 @@ run :-
                                     List<String> objs = new ArrayList<>(listObjectsPatron(patron));
                                     patron += ";" + eFin;
                                     objs.addAll(listObjectsPatron(eFin));
-                                    generatedPathways.add(patron);
-                                    generatedObjects.add(objs);
+                                    ctx.generatedPathways().add(patron);
+                                    ctx.generatedObjects().add(objs);
                                 }
                             }
                         }
@@ -567,57 +552,43 @@ run :-
     }
 
     private void intermediosDFSLegacy(
+            LegacySearchContext ctx,
             List<String> enlista,
-            String objini,
-            String patron,
-            int maxDepth,
-            List<String> cierreList,
-            Map<String, List<String>> intermediosMap,
-            List<String> ftList,
-            List<String> listaInicio,
-            List<String> listaFin,
-            List<String> objC,
-            List<String> generatedPathways,
-            List<List<String>> generatedObjects) {
+            LegacyDfsState state) {
         List<String> lista = new ArrayList<>(enlista);
-        lista.add(objini);
+        lista.add(state.objini());
 
-        for (String even : intermediosMap.getOrDefault(objini, Collections.emptyList())) {
+        for (String even : ctx.intermediosMap().getOrDefault(state.objini(), Collections.emptyList())) {
             String dest = even.split(",")[2];
             List<String> cierre = new ArrayList<>();
-            for (String x : cierreList) {
+            for (String x : ctx.objCierre()) {
                 if (!x.equals(dest)) {
                     cierre.add(x);
                 }
             }
-            for (String factorT : ftList) {
+            for (String factorT : ctx.ftList()) {
                 if (dest.equals(factorT) && !lista.contains(dest) && !cierre.isEmpty()) {
                     List<String> listaAux = new ArrayList<>(lista);
                     listaAux.add(dest);
-                    encadenarPatronLegacy(patron + ";" + even, listaAux, listaInicio, listaFin, objC, generatedPathways, generatedObjects);
+                    encadenarPatronLegacy(ctx, state.patron() + ";" + even, listaAux);
                 }
             }
-            if (!lista.contains(dest) && !cierre.isEmpty() && maxDepth < 10) {
-                intermediosDFSLegacy(lista, dest, patron + ";" + even, maxDepth + 1, cierre,
-                        intermediosMap, ftList, listaInicio, listaFin, objC, generatedPathways, generatedObjects);
+            if (!lista.contains(dest) && !cierre.isEmpty() && state.maxDepth() < 10) {
+                intermediosDFSLegacy(ctx, lista, new LegacyDfsState(dest, state.patron() + ";" + even, state.maxDepth() + 1));
             }
         }
     }
 
     private void encadenarPatronLegacy(
+            LegacySearchContext ctx,
             String patron,
-            List<String> enlista,
-            List<String> listaInicio,
-            List<String> listaFin,
-            List<String> objC,
-            List<String> generatedPathways,
-            List<List<String>> generatedObjects) {
+            List<String> enlista) {
         String[] sep = patron.split(",");
         String primero = sep[0].replace(";", "");
         String ultimo = sep[sep.length - 1];
 
         List<String> patrones = new ArrayList<>();
-        for (String objin : listaInicio) {
+        for (String objin : ctx.listaInicio()) {
             String[] sep1 = objin.split(",");
             if (primero.equals(sep1[2]) && !enlista.contains(sep1[0])) {
                 String pataux = objin + patron;
@@ -627,14 +598,14 @@ run :-
             }
         }
         for (String p : patrones) {
-            for (String fin : listaFin) {
+            for (String fin : ctx.listaFin()) {
                 if (ultimo.equals(fin.split(",")[0])) {
                     String patronF = p + ";" + fin;
                     List<String> objs = listObjectsPatron(patronF);
                     String lastObj = objs.get(objs.size() - 1);
-                    if (objC.contains(lastObj)) {
-                        generatedPathways.add(patronF);
-                        generatedObjects.add(objs);
+                    if (ctx.objC().contains(lastObj)) {
+                        ctx.generatedPathways().add(patronF);
+                        ctx.generatedObjects().add(objs);
                     }
                 }
             }

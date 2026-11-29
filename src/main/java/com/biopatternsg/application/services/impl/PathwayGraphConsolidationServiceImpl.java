@@ -20,6 +20,7 @@ import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GraphEdge;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayGraph;
+import com.biopatternsg.domain.model.PathwayGraphBuildRequest;
 import com.biopatternsg.domain.model.PathwayObject;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -31,33 +32,27 @@ import java.util.Map;
 public class PathwayGraphConsolidationServiceImpl implements PathwayGraphConsolidationService {
 
     @Override
-    public PathwayGraph buildConsolidatedGraph(
-            String pipelineId,
-            String user,
-            List<BiologicalPathway> pathways,
-            Map<String, String> primaryRoleMap,
-            long executionTimeMs) {
+    public PathwayGraph buildConsolidatedGraph(PathwayGraphBuildRequest request) {
+        if (request == null) {
+            return PathwayGraph.builder().nodes(List.of()).edges(List.of()).build();
+        }
         Map<String, Long> edgeCounts = new LinkedHashMap<>();
         Map<String, String> graphNodes = new LinkedHashMap<>();
 
-        if (pathways != null) {
-            for (BiologicalPathway pathway : pathways) {
-                if (pathway == null) {
-                    continue;
+        for (BiologicalPathway pathway : request.pathways()) {
+            if (pathway == null) {
+                continue;
+            }
+            if (pathway.getEvents() != null) {
+                for (PathwayEvent ev : pathway.getEvents()) {
+                    String edgeKey = ev.getFirst() + "|" + ev.getRelation() + "|" + ev.getSecond();
+                    edgeCounts.put(edgeKey, edgeCounts.getOrDefault(edgeKey, 0L) + 1L);
                 }
-                if (pathway.getEvents() != null) {
-                    for (PathwayEvent ev : pathway.getEvents()) {
-                        String edgeKey = ev.getFirst() + "|" + ev.getRelation() + "|" + ev.getSecond();
-                        edgeCounts.put(edgeKey, edgeCounts.getOrDefault(edgeKey, 0L) + 1L);
-                    }
-                }
-                if (pathway.getObjects() != null) {
-                    for (PathwayObject obj : pathway.getObjects()) {
-                        String role = primaryRoleMap != null
-                                ? primaryRoleMap.getOrDefault(obj.getName(), obj.getRole())
-                                : obj.getRole();
-                        graphNodes.putIfAbsent(obj.getName(), role != null ? role : "protein");
-                    }
+            }
+            if (pathway.getObjects() != null) {
+                for (PathwayObject obj : pathway.getObjects()) {
+                    String role = request.primaryRoleMap().getOrDefault(obj.getName(), obj.getRole());
+                    graphNodes.putIfAbsent(obj.getName(), role != null ? role : "protein");
                 }
             }
         }
@@ -71,10 +66,10 @@ public class PathwayGraphConsolidationServiceImpl implements PathwayGraphConsoli
                 .toList();
 
         return PathwayGraph.builder()
-                .pipelineId(pipelineId)
-                .user(user)
-                .totalPathways(pathways != null ? pathways.size() : 0)
-                .executionTimeMs(executionTimeMs)
+                .pipelineId(request.pipelineId())
+                .user(request.user())
+                .totalPathways(request.pathways().size())
+                .executionTimeMs(request.executionTimeMs())
                 .nodes(nodes)
                 .edges(edges)
                 .build();

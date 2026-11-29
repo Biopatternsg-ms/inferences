@@ -15,6 +15,7 @@
  */
 package com.biopatternsg.application.usecase;
 
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
@@ -65,17 +66,15 @@ class ResetBiologicalObjectsRolesUseCaseTest {
         verify(pubmedIntegrationRepository).resetKbObjectRoles(pipelineId);
         verify(findRoles).execute(eq(pipelineId), isNull(), eq(userId));
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq(pipelineId),
-                eq("UPDATE_BIOLOGICAL_OBJECTS"),
-                eq("PENDING"),
-                eq(userId),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals(pipelineId, update.pipelineId());
+        assertEquals("UPDATE_BIOLOGICAL_OBJECTS", update.stepName());
+        assertEquals("PENDING", update.status());
+        assertEquals(userId, update.userId());
         assertEquals("Biological objects roles reset to default biotypes and MeSH criteria",
-                metricsCaptor.getValue().get("statusMessage"));
+                update.metrics().get("statusMessage"));
     }
 
     @Test

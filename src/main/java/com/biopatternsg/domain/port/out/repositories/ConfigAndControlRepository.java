@@ -15,8 +15,8 @@
  */
 package com.biopatternsg.domain.port.out.repositories;
 
-import java.util.Map;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 
 public interface ConfigAndControlRepository {
-    void updateStep(String pipelineId, String step, String status, String userId, Map<String, String> metrics);
+    void updateStep(PipelineStepUpdate update);
 }

@@ -21,6 +21,8 @@ import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.application.services.impl.PathwayGraphConsolidationServiceImpl;
 import com.biopatternsg.application.services.impl.PathwayGroupingServiceImpl;
 import com.biopatternsg.domain.model.BiologicalPathway;
+import com.biopatternsg.domain.model.DfsNodeState;
+import com.biopatternsg.domain.model.DomainBuildContext;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
 import com.biopatternsg.domain.model.GroupedPathway;
@@ -28,8 +30,14 @@ import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayGraph;
+import com.biopatternsg.domain.model.PathwayGraphBuildRequest;
+import com.biopatternsg.domain.model.PathwayGroupingRequest;
 import com.biopatternsg.domain.model.PathwayObject;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
+import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
+import com.biopatternsg.domain.model.ShortPatternContext;
+import com.biopatternsg.domain.model.TraversalContext;
 import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
@@ -141,20 +149,24 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
             boolean hasClosingFilter = appendClosingFacts(input, objectsPl);
 
             PrologExtractedEvents extracted = prologExecutionPort.executeDynamicProlog(
-                    input, objectsPl.toString(), kbPl, hasClosingFilter, executionTimeoutSeconds);
+                    new PrologDynamicExecutionRequest(input, objectsPl.toString(), kbPl,
+                            hasClosingFilter, executionTimeoutSeconds));
 
             Set<String> uniquePathways = buildUniquePathways(
-                    pipelineId, extracted, effectiveMaxDepth, startTime, deadlineMs);
+                    pipelineId, extracted, new long[]{startTime, deadlineMs, effectiveMaxDepth});
 
             long durationMs = System.currentTimeMillis() - startTime;
             List<BiologicalPathway> domainPathways = buildDomainPathways(
-                    pipelineId, input.getUser(), uniquePathways, eventIdMap, eventPubmedMap, primaryRoleMap);
+                    new DomainBuildContext(pipelineId, input.getUser(), uniquePathways,
+                            eventIdMap, eventPubmedMap, primaryRoleMap));
 
             List<GroupedPathway> groupedPathways = pathwayGroupingService.buildGroupedPathways(
-                    pipelineId, input.getUser(), domainPathways, primaryRoleMap, eventPubmedMap);
+                    new PathwayGroupingRequest(pipelineId, input.getUser(), domainPathways,
+                            primaryRoleMap, eventPubmedMap));
 
             PathwayGraph graph = pathwayGraphConsolidationService.buildConsolidatedGraph(
-                    pipelineId, input.getUser(), domainPathways, primaryRoleMap, durationMs);
+                    new PathwayGraphBuildRequest(pipelineId, input.getUser(), domainPathways,
+                            primaryRoleMap, durationMs));
 
             log.info("[STEP 7/7 - GRAPH BUILT] [pipelineId={}] Dynamic inference completed in {} ms: {} pathways, {} grouped pathways, {} nodes, {} edges",
                     LogSanitizer.sanitize(pipelineId), durationMs, domainPathways.size(), groupedPathways.size(),
@@ -183,14 +195,8 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
     }
 
     @Override
-    public DynamicExecutionResult runPipelineInference(
-            String pipelineId,
-            String user,
-            List<String> restrictedObjects,
-            List<String> closingObjects,
-            boolean summarizeKb,
-            Integer maxDepth) {
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public DynamicExecutionResult runPipelineInference(PipelineInferenceCommand command) {
+        if (command == null || command.pipelineId() == null || command.pipelineId().isBlank()) {
             throw new IllegalArgumentException("pipelineId cannot be null or blank");
         }
         if (knowledgeBaseRepository == null || pathwayRepository == null) {
@@ -200,14 +206,15 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
             throw new IllegalStateException("InferenceRepository is not configured for pipeline inference");
         }
 
+        String pipelineId = command.pipelineId();
         Inference inference = inferenceRepository.findByPipelineId(pipelineId)
                 .orElseThrow(() -> new IllegalArgumentException("No inference configuration found in inferences collection for pipelineId: " + pipelineId));
 
-        boolean effectiveSummarizeKb = summarizeKb || Boolean.TRUE.equals(inference.getSummarizeKb());
+        boolean effectiveSummarizeKb = command.summarizeKb() || Boolean.TRUE.equals(inference.getSummarizeKb());
         int configuredMaxDepth = inference.getMaxDepth() != null && inference.getMaxDepth() > 0
                 ? inference.getMaxDepth()
                 : DEFAULT_MAX_DEPTH;
-        int effectiveMaxDepth = maxDepth != null && maxDepth > 0 ? maxDepth : configuredMaxDepth;
+        int effectiveMaxDepth = command.maxDepth() != null && command.maxDepth() > 0 ? command.maxDepth() : configuredMaxDepth;
 
         List<KbObject> objects = resolveBiologicalObjects(inference, pipelineId);
         if (objects.isEmpty()) {
@@ -215,8 +222,8 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         }
 
         String restrictionLevel = inference.getRestrictionLevel() != null ? inference.getRestrictionLevel() : "UNRESTRICTED";
-        List<String> targetObjects = restrictedObjects != null && !restrictedObjects.isEmpty()
-                ? restrictedObjects
+        List<String> targetObjects = !command.restrictedObjects().isEmpty()
+                ? command.restrictedObjects()
                 : objects.stream().map(KbObject::getName).toList();
 
         List<PathwayEvent> events = knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(
@@ -225,8 +232,8 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
             throw new IllegalArgumentException("No biological events found in knowledge base for pipelineId: " + pipelineId);
         }
 
-        List<String> effectiveClosing = closingObjects != null && !closingObjects.isEmpty()
-                ? closingObjects
+        List<String> effectiveClosing = !command.closingObjects().isEmpty()
+                ? command.closingObjects()
                 : (inference.getClosingObjects() != null ? inference.getClosingObjects() : List.of());
 
         List<String> effectiveStartFirstRoles = resolveOrDefault(inference.getStartFirstRoles(), List.of("ligand"));
@@ -237,7 +244,7 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         List<String> effectiveEndSecondRoles = resolveOrDefault(inference.getEndSecondRoles(), List.of("protein"));
 
         log.info("[STEP 1/7 - KB LOAD] [pipelineId={}] Starting production inference: user={}, restrictionLevel={}, objects={}, events={}, closingObjects={}, summarizeKb={}, maxDepth={}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
-                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(user), LogSanitizer.sanitize(restrictionLevel),
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(command.user()), LogSanitizer.sanitize(restrictionLevel),
                 objects.size(), events.size(), effectiveClosing.size(), effectiveSummarizeKb, effectiveMaxDepth,
                 LogSanitizer.sanitize(effectiveStartFirstRoles), LogSanitizer.sanitize(effectiveStartSecondRoles),
                 LogSanitizer.sanitize(effectiveIntermediateFirstRoles), LogSanitizer.sanitize(effectiveIntermediateSecondRoles),
@@ -249,10 +256,10 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
 
         DynamicInferenceInput input = DynamicInferenceInput.builder()
                 .pipelineId(pipelineId)
-                .user(user)
+                .user(command.user())
                 .events(events)
                 .objects(objects)
-                .restrictedObjects(restrictedObjects != null ? restrictedObjects : List.of())
+                .restrictedObjects(command.restrictedObjects())
                 .closingObjects(effectiveClosing)
                 .summarizeKb(effectiveSummarizeKb)
                 .maxDepth(effectiveMaxDepth)
@@ -434,9 +441,11 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
     private Set<String> buildUniquePathways(
             String pipelineId,
             PrologExtractedEvents extracted,
-            int effectiveMaxDepth,
-            long startTime,
-            long deadlineMs) {
+            long[] timingAndDepth) {
+        long startTime = timingAndDepth[0];
+        long deadlineMs = timingAndDepth[1];
+        int effectiveMaxDepth = (int) timingAndDepth[2];
+
         List<String> listaInicio = extracted.startEvents();
         List<String> listaFin = extracted.endEvents();
         List<String> intermediosAll = extracted.intermediateEvents();
@@ -484,41 +493,46 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         AtomicBoolean limitReached = new AtomicBoolean(false);
 
         long shortStart = System.currentTimeMillis();
-        collectShortPatterns(objEnlace, objCierre, iniciosByDest, eventoEspecialMap, finalEspecialMap,
-                uniquePathways, limitReached);
+        collectShortPatterns(new ShortPatternContext(
+                objEnlace, objCierre, iniciosByDest, eventoEspecialMap, finalEspecialMap, uniquePathways, limitReached));
         log.info("[STEP 5/7 - SHORT PATTERNS] [pipelineId={}] Generated {} unique short pathways (2-3 events) in {} ms",
                 LogSanitizer.sanitize(pipelineId), uniquePathways.size(), System.currentTimeMillis() - shortStart);
 
+        TraversalContext ctx = new TraversalContext(
+                pipelineId, effectiveMaxDepth, startTime, deadlineMs, objCierre, intermediosMap,
+                ftSet, iniciosByDest, finalesBySrc, objCSet, uniquePathways, limitReached, new AtomicLong(0L));
+
+        runMultiStepDfs(ctx, objEnlace);
+        return uniquePathways;
+    }
+
+    private void runMultiStepDfs(TraversalContext ctx, List<String> objEnlace) {
         long lastLogTime = System.currentTimeMillis();
-        AtomicLong dfsVisitedNodes = new AtomicLong(0L);
         log.info("[STEP 6/7 - DFS MULTI-STEP] [pipelineId={}] Starting multi-step DFS across {} link objects (effectiveMaxDepth={}, maxPathwaysLimit={}, timeout={}s)",
-                LogSanitizer.sanitize(pipelineId), objEnlace.size(), effectiveMaxDepth, maxPathwaysLimit, executionTimeoutSeconds);
+                LogSanitizer.sanitize(ctx.pipelineId()), objEnlace.size(), ctx.maxAllowedDepth(), maxPathwaysLimit, executionTimeoutSeconds);
 
         for (int idx = 0; idx < objEnlace.size(); idx++) {
-            if (limitReached.get() || System.currentTimeMillis() > deadlineMs) {
-                limitReached.set(true);
+            if (ctx.limitReached().get() || System.currentTimeMillis() > ctx.deadlineMs()) {
+                ctx.limitReached().set(true);
                 break;
             }
-            intermediosDFSOptimized(new HashSet<>(), objEnlace.get(idx), "", 0, effectiveMaxDepth,
-                    objCierre, intermediosMap, ftSet, iniciosByDest, finalesBySrc, objCSet,
-                    uniquePathways, deadlineMs, limitReached, dfsVisitedNodes);
+            intermediosDFSOptimized(ctx, new HashSet<>(), new DfsNodeState(objEnlace.get(idx), "", 0));
 
             long now = System.currentTimeMillis();
             if (now - lastLogTime >= PROGRESS_LOG_INTERVAL_MS || idx == objEnlace.size() - 1) {
                 lastLogTime = now;
                 int pct = objEnlace.isEmpty() ? 100 : (int) ((idx + 1) * 100L / objEnlace.size());
                 log.info("[STEP 6/7 - DFS PROGRESS] [pipelineId={}] Link object {}/{} ({}%) | uniquePathways={} | dfsNodesVisited={} | elapsed={} ms",
-                        LogSanitizer.sanitize(pipelineId), idx + 1, objEnlace.size(), pct, uniquePathways.size(),
-                        dfsVisitedNodes.get(), now - startTime);
+                        LogSanitizer.sanitize(ctx.pipelineId()), idx + 1, objEnlace.size(), pct,
+                        ctx.uniquePathways().size(), ctx.dfsVisitedNodes().get(), now - ctx.startTime());
             }
         }
 
-        if (limitReached.get()) {
+        if (ctx.limitReached().get()) {
             log.warn("[STEP 6/7 - DFS LIMIT REACHED] [pipelineId={}] Search stopped safely at {} unique pathways (maxLimit={}, timeout={}s, elapsed={} ms)",
-                    LogSanitizer.sanitize(pipelineId), uniquePathways.size(), maxPathwaysLimit, executionTimeoutSeconds,
-                    System.currentTimeMillis() - startTime);
+                    LogSanitizer.sanitize(ctx.pipelineId()), ctx.uniquePathways().size(), maxPathwaysLimit,
+                    executionTimeoutSeconds, System.currentTimeMillis() - ctx.startTime());
         }
-        return uniquePathways;
     }
 
     private static Map<String, List<String>> indexSpecialEvents(List<String> events) {
@@ -530,22 +544,15 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         return map;
     }
 
-    private void collectShortPatterns(
-            List<String> objEnlace,
-            List<String> objCierre,
-            Map<String, List<String>> iniciosByDest,
-            Map<String, List<String>> eventoEspecialMap,
-            Map<String, List<String>> finalEspecialMap,
-            Set<String> uniquePathways,
-            AtomicBoolean limitReached) {
-        for (String e : objEnlace) {
-            if (limitReached.get()) break;
-            List<String> candidateInicios = iniciosByDest.getOrDefault(e, Collections.emptyList());
+    private void collectShortPatterns(ShortPatternContext ctx) {
+        for (String e : ctx.objEnlace()) {
+            if (ctx.limitReached().get()) break;
+            List<String> candidateInicios = ctx.iniciosByDest().getOrDefault(e, Collections.emptyList());
             if (candidateInicios.isEmpty()) continue;
 
-            for (String f : objCierre) {
-                if (limitReached.get()) break;
-                for (String evento : eventoEspecialMap.getOrDefault(e + "->" + f, Collections.emptyList())) {
+            for (String f : ctx.objCierre()) {
+                if (ctx.limitReached().get()) break;
+                for (String evento : ctx.eventoEspecialMap().getOrDefault(e + "->" + f, Collections.emptyList())) {
                     String fin = e + "," + evento + "," + f;
                     String classified = classifyEvent(evento);
                     boolean isTwoEventValid = "interact".equals(evento) || "bind".equals(evento)
@@ -554,18 +561,18 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
                     for (String inEv : candidateInicios) {
                         String inSrc = eventSource(inEv);
                         if (isTwoEventValid && !f.equals(inSrc)) {
-                            uniquePathways.add(inEv + ";" + fin);
-                            if (uniquePathways.size() >= maxPathwaysLimit) {
-                                limitReached.set(true);
+                            ctx.uniquePathways().add(inEv + ";" + fin);
+                            if (ctx.uniquePathways().size() >= maxPathwaysLimit) {
+                                ctx.limitReached().set(true);
                                 return;
                             }
                         }
-                        for (String fe : finalEspecialMap.getOrDefault(inSrc + "->" + f, Collections.emptyList())) {
+                        for (String fe : ctx.finalEspecialMap().getOrDefault(inSrc + "->" + f, Collections.emptyList())) {
                             String feClassified = classifyEvent(fe);
                             if ("regulate".equals(feClassified) || "inhibit".equals(feClassified)) {
-                                uniquePathways.add(inEv + ";" + fin + ";" + inSrc + "," + fe + "," + f);
-                                if (uniquePathways.size() >= maxPathwaysLimit) {
-                                    limitReached.set(true);
+                                ctx.uniquePathways().add(inEv + ";" + fin + ";" + inSrc + "," + fe + "," + f);
+                                if (ctx.uniquePathways().size() >= maxPathwaysLimit) {
+                                    ctx.limitReached().set(true);
                                     return;
                                 }
                             }
@@ -577,54 +584,39 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
     }
 
     private void intermediosDFSOptimized(
+            TraversalContext ctx,
             Set<String> visitedInPath,
-            String objini,
-            String patron,
-            int currentDepth,
-            int maxAllowedDepth,
-            List<String> objCierre,
-            Map<String, List<String>> intermediosMap,
-            Set<String> ftSet,
-            Map<String, List<String>> iniciosByDest,
-            Map<String, List<String>> finalesBySrc,
-            Set<String> objCSet,
-            Set<String> uniquePathways,
-            long deadlineMs,
-            AtomicBoolean limitReached,
-            AtomicLong dfsVisitedNodes) {
-        if (limitReached.get()) return;
-        long visitedCount = dfsVisitedNodes.incrementAndGet();
-        if ((visitedCount & 0x3FFL) == 0L && System.currentTimeMillis() > deadlineMs) {
-            limitReached.set(true);
+            DfsNodeState state) {
+        if (ctx.limitReached().get()) return;
+        long visitedCount = ctx.dfsVisitedNodes().incrementAndGet();
+        if ((visitedCount & 0x3FFL) == 0L && System.currentTimeMillis() > ctx.deadlineMs()) {
+            ctx.limitReached().set(true);
             return;
         }
-        if (uniquePathways.size() >= maxPathwaysLimit) {
-            limitReached.set(true);
+        if (ctx.uniquePathways().size() >= maxPathwaysLimit) {
+            ctx.limitReached().set(true);
             return;
         }
 
-        visitedInPath.add(objini);
-        for (String even : intermediosMap.getOrDefault(objini, Collections.emptyList())) {
-            if (limitReached.get()) break;
+        visitedInPath.add(state.objini());
+        for (String even : ctx.intermediosMap().getOrDefault(state.objini(), Collections.emptyList())) {
+            if (ctx.limitReached().get()) break;
             String dest = eventDest(even);
-            if (visitedInPath.contains(dest) || !hasRemainingClosingObject(objCierre, visitedInPath, dest)) {
+            if (visitedInPath.contains(dest) || !hasRemainingClosingObject(ctx.objCierre(), visitedInPath, dest)) {
                 continue;
             }
-            String nextPatron = patron + ";" + even;
-            if (ftSet.contains(dest)) {
+            String nextPatron = state.patron() + ";" + even;
+            if (ctx.ftSet().contains(dest)) {
                 visitedInPath.add(dest);
-                encadenarPatronOptimized(nextPatron, visitedInPath, iniciosByDest, finalesBySrc,
-                        objCSet, uniquePathways, limitReached);
+                encadenarPatronOptimized(ctx, visitedInPath, nextPatron);
                 visitedInPath.remove(dest);
-                if (limitReached.get()) break;
+                if (ctx.limitReached().get()) break;
             }
-            if (currentDepth < maxAllowedDepth) {
-                intermediosDFSOptimized(visitedInPath, dest, nextPatron, currentDepth + 1, maxAllowedDepth,
-                        objCierre, intermediosMap, ftSet, iniciosByDest, finalesBySrc, objCSet,
-                        uniquePathways, deadlineMs, limitReached, dfsVisitedNodes);
+            if (state.currentDepth() < ctx.maxAllowedDepth()) {
+                intermediosDFSOptimized(ctx, visitedInPath, new DfsNodeState(dest, nextPatron, state.currentDepth() + 1));
             }
         }
-        visitedInPath.remove(objini);
+        visitedInPath.remove(state.objini());
     }
 
     private static boolean hasRemainingClosingObject(List<String> objCierre, Set<String> visitedInPath, String currentDest) {
@@ -637,13 +629,9 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
     }
 
     private void encadenarPatronOptimized(
-            String patron,
+            TraversalContext ctx,
             Set<String> visitedInPath,
-            Map<String, List<String>> iniciosByDest,
-            Map<String, List<String>> finalesBySrc,
-            Set<String> objCSet,
-            Set<String> uniquePathways,
-            AtomicBoolean limitReached) {
+            String patron) {
         int firstSemi = patron.indexOf(';', 1);
         String firstEv = firstSemi > 0 ? patron.substring(1, firstSemi) : patron.substring(1);
         String primero = eventSource(firstEv);
@@ -651,8 +639,8 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         String lastEv = lastSemi >= 0 ? patron.substring(lastSemi + 1) : patron;
         String ultimo = eventDest(lastEv);
 
-        List<String> candidateInicios = iniciosByDest.getOrDefault(primero, Collections.emptyList());
-        List<String> candidateFinales = finalesBySrc.getOrDefault(ultimo, Collections.emptyList());
+        List<String> candidateInicios = ctx.iniciosByDest().getOrDefault(primero, Collections.emptyList());
+        List<String> candidateFinales = ctx.finalesBySrc().getOrDefault(ultimo, Collections.emptyList());
         if (candidateInicios.isEmpty() || candidateFinales.isEmpty()) return;
 
         Set<String> patronesSeen = new LinkedHashSet<>();
@@ -665,10 +653,10 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
             for (String fin : candidateFinales) {
                 String patronF = p + ";" + fin;
                 List<String> objs = listObjectsPatron(patronF);
-                if (objCSet.contains(objs.get(objs.size() - 1))) {
-                    uniquePathways.add(patronF);
-                    if (uniquePathways.size() >= maxPathwaysLimit) {
-                        limitReached.set(true);
+                if (ctx.objCSet().contains(objs.get(objs.size() - 1))) {
+                    ctx.uniquePathways().add(patronF);
+                    if (ctx.uniquePathways().size() >= maxPathwaysLimit) {
+                        ctx.limitReached().set(true);
                         return;
                     }
                 }
@@ -676,15 +664,9 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         }
     }
 
-    private List<BiologicalPathway> buildDomainPathways(
-            String pipelineId,
-            String user,
-            Set<String> uniquePathways,
-            Map<String, String> eventIdMap,
-            Map<String, List<String>> eventPubmedMap,
-            Map<String, String> primaryRoleMap) {
-        List<BiologicalPathway> domainPathways = new ArrayList<>(uniquePathways.size());
-        for (String p : uniquePathways) {
+    private List<BiologicalPathway> buildDomainPathways(DomainBuildContext ctx) {
+        List<BiologicalPathway> domainPathways = new ArrayList<>(ctx.uniquePathways().size());
+        for (String p : ctx.uniquePathways()) {
             String[] segments = p.split(";");
             List<PathwayEvent> evList = new ArrayList<>(segments.length);
             Set<String> pathwayObjNames = new LinkedHashSet<>();
@@ -696,9 +678,10 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
                 String second = unquoteAtom(eventDest(seg));
                 String eventKey = first + "|" + rel + "|" + second;
                 String normEventKey = first + "|" + normalizeRelation(rel) + "|" + second;
-                String eventId = eventIdMap.getOrDefault(eventKey, eventIdMap.get(normEventKey));
-                List<String> pmids = eventPubmedMap.getOrDefault(eventId != null ? eventId : "",
-                        eventPubmedMap.getOrDefault(eventKey, eventPubmedMap.getOrDefault(normEventKey, List.of())));
+                String eventId = ctx.eventIdMap().getOrDefault(eventKey, ctx.eventIdMap().get(normEventKey));
+                List<String> pmids = ctx.eventPubmedMap().getOrDefault(eventId != null ? eventId : "",
+                        ctx.eventPubmedMap().getOrDefault(eventKey,
+                                ctx.eventPubmedMap().getOrDefault(normEventKey, List.of())));
                 evList.add(PathwayEvent.builder()
                         .id(eventId)
                         .first(first)
@@ -713,12 +696,12 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
 
             List<PathwayObject> objList = new ArrayList<>(pathwayObjNames.size());
             for (String name : pathwayObjNames) {
-                objList.add(new PathwayObject(name, primaryRoleMap.getOrDefault(name, "protein")));
+                objList.add(new PathwayObject(name, ctx.primaryRoleMap().getOrDefault(name, "protein")));
             }
 
             domainPathways.add(BiologicalPathway.builder()
-                    .pipelineId(pipelineId)
-                    .user(user)
+                    .pipelineId(ctx.pipelineId())
+                    .user(ctx.user())
                     .rawPattern(p)
                     .length(evList.size())
                     .startObject(evList.get(0).getFirst())

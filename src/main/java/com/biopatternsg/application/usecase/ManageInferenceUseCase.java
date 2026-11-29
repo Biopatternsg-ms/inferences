@@ -16,6 +16,7 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.in.InferenceUseCase;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
@@ -88,13 +89,13 @@ public class ManageInferenceUseCase implements InferenceUseCase {
         metrics.put("End First Roles", String.join(", ", endFirstRoles));
         metrics.put("End Second Roles", String.join(", ", endSecondRoles));
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 inference.getPipelineId(),
                 "CONFIGURE_INFERENCES",
                 "COMPLETED",
                 userId,
                 metrics
-        );
+        ));
         return saved;
     }
 

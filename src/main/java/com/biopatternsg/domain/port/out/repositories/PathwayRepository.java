@@ -17,6 +17,8 @@ package com.biopatternsg.domain.port.out.repositories;
 
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 
 import java.util.List;
@@ -27,25 +29,9 @@ public interface PathwayRepository {
     void saveGroupedPathwaysBatch(List<GroupedPathway> groupedPathways);
     void savePathwayGraph(PathwayGraph graph);
     Optional<PathwayGraph> findGraphByPipelineId(String pipelineId);
-    List<BiologicalPathway> findByPipelineId(String pipelineId, String startObject, String endObject, String containsObject, int page, int size);
-    List<GroupedPathway> findGroupedByPipelineId(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite,
-            int page,
-            int size);
-    long countGroupedByPipelineId(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite);
+    List<BiologicalPathway> findByPipelineId(PathwayFilterQuery query);
+    List<GroupedPathway> findGroupedByPipelineId(GroupedPathwaysQuery query);
+    long countGroupedByPipelineId(GroupedPathwaysQuery query);
     List<Integer> findDistinctGroupedLengthsByPipelineId(String pipelineId);
     List<String> findDistinctGroupedStartObjectsByPipelineId(String pipelineId);
     List<String> findDistinctGroupedEndObjectsByPipelineId(String pipelineId);

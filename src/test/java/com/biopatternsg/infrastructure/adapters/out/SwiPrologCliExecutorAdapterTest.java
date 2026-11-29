@@ -16,6 +16,7 @@
 package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.PathwayEvent;
+import com.biopatternsg.domain.model.PrologQueryRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,8 @@ class SwiPrologCliExecutorAdapterTest {
     @Test
     @DisplayName("Debe encontrar eventos finales válidos en el caso real de COVID-19")
     void shouldFindEndEventsSuccessfully() {
-        List<PathwayEvent> endEvents = adapter.findEndEvents(pathwaysObjectsPath, kBasePath, rulesPath, null);
+        List<PathwayEvent> endEvents = adapter.findEndEvents(
+                new PrologQueryRequest(pathwaysObjectsPath, kBasePath, rulesPath, null));
 
         assertNotNull(endEvents);
         assertFalse(endEvents.isEmpty(), "Debe encontrar eventos finales");
@@ -100,9 +102,9 @@ class SwiPrologCliExecutorAdapterTest {
         List<Callable<List<PathwayEvent>>> tasks = List.of(
                 () -> adapter.findStartEvents(pathwaysObjectsPath, kBasePath, rulesPath),
                 () -> adapter.findStartEvents(pathwaysObjectsPath, kBasePath, rulesPath),
-                () -> adapter.findEndEvents(pathwaysObjectsPath, kBasePath, rulesPath, null),
+                () -> adapter.findEndEvents(new PrologQueryRequest(pathwaysObjectsPath, kBasePath, rulesPath, null)),
                 () -> adapter.findStartEvents(pathwaysObjectsPath, kBasePath, rulesPath),
-                () -> adapter.findEndEvents(pathwaysObjectsPath, kBasePath, rulesPath, null)
+                () -> adapter.findEndEvents(new PrologQueryRequest(pathwaysObjectsPath, kBasePath, rulesPath, null))
         );
 
         List<Future<List<PathwayEvent>>> results = executor.invokeAll(tasks);

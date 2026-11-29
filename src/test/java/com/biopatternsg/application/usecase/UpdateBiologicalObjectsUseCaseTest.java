@@ -16,6 +16,7 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
@@ -82,16 +83,15 @@ class UpdateBiologicalObjectsUseCaseTest {
         verify(inferenceRepository).save(inference);
         assertEquals(rolesMap, inference.getRoles());
 
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq(pipelineId),
-                eq("UPDATE_BIOLOGICAL_OBJECTS"),
-                eq("COMPLETED"),
-                eq(userId),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals(pipelineId, update.pipelineId());
+        assertEquals("UPDATE_BIOLOGICAL_OBJECTS", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals(userId, update.userId());
 
-        Map<String, String> metrics = metricsCaptor.getValue();
+        Map<String, String> metrics = update.metrics();
         assertEquals("3", metrics.get("totalBiologicalObjects"));
         assertEquals("2", metrics.get("objectsWithRoles"));
         assertEquals("3", metrics.get("totalRolesAssigned"));

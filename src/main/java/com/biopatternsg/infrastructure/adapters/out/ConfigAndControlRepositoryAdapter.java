@@ -15,14 +15,13 @@
  */
 package com.biopatternsg.infrastructure.adapters.out;
 
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.infrastructure.clients.ConfigAndControlHttpClient;
 import com.biopatternsg.infrastructure.dtos.PipelineStepRequest;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
-
-import java.util.Map;
 
 @ApplicationScoped
 public class ConfigAndControlRepositoryAdapter implements ConfigAndControlRepository {
@@ -35,7 +34,10 @@ public class ConfigAndControlRepositoryAdapter implements ConfigAndControlReposi
     }
 
     @Override
-    public void updateStep(String pipelineId, String step, String status, String userId, Map<String, String> metrics) {
-        configAndControlHttpClient.updateStep(new PipelineStepRequest(pipelineId, step, status, metrics), userId);
+    public void updateStep(PipelineStepUpdate update) {
+        configAndControlHttpClient.updateStep(
+                new PipelineStepRequest(update.pipelineId(), update.stepName(), update.status(), update.metrics()),
+                update.userId()
+        );
     }
 }

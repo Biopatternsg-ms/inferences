@@ -16,6 +16,7 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.in.UpdateBiologicalObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
@@ -76,25 +77,25 @@ public class UpdateBiologicalObjectsUseCase implements UpdateBiologicalObjects {
             metrics.put("totalRolesAssigned", String.valueOf(totalRolesAssigned));
             metrics.put("statusMessage", "Biological objects and roles confirmed by user");
 
-            configAndControlRepository.updateStep(
+            configAndControlRepository.updateStep(new PipelineStepUpdate(
                     pipelineId,
                     STEP_UPDATE_BIOLOGICAL_OBJECTS,
                     STATUS_COMPLETED,
                     userId,
                     metrics
-            );
+            ));
             log.info("Step UPDATE_BIOLOGICAL_OBJECTS completed successfully for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         } catch (Throwable t) {
             log.error("Error executing UpdateBiologicalObjects for pipeline {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(t.getMessage()), t);
             try {
-                configAndControlRepository.updateStep(
+                configAndControlRepository.updateStep(new PipelineStepUpdate(
                         pipelineId,
                         STEP_UPDATE_BIOLOGICAL_OBJECTS,
                         "FAILED",
                         userId,
                         Map.of("error", t.getMessage() != null ? t.getMessage() : "Unknown error updating biological objects")
-                );
+                ));
             } catch (Throwable ex) {
                 log.warn("Failed updating step {} to FAILED in config-and-control: {}",
                         STEP_UPDATE_BIOLOGICAL_OBJECTS, LogSanitizer.sanitize(ex.getMessage()));

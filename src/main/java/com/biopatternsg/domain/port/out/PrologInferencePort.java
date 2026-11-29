@@ -17,6 +17,7 @@ package com.biopatternsg.domain.port.out;
 
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.PathwayEvent;
+import com.biopatternsg.domain.model.PrologQueryRequest;
 
 import java.util.List;
 
@@ -29,14 +30,13 @@ public interface PrologInferencePort {
 
     /**
      * Consulta los eventos de fin válidos según las reglas Prolog.
-     * Si endObject es nulo o vacío, busca cualquier evento final.
      */
-    List<PathwayEvent> findEndEvents(String pathwaysObjectsPath, String kBasePath, String rulesPath, String endObject);
+    List<PathwayEvent> findEndEvents(PrologQueryRequest request);
 
     /**
      * Consulta los eventos intermedios que parten desde currentObject.
      */
-    List<PathwayEvent> findMiddleEvents(String pathwaysObjectsPath, String kBasePath, String rulesPath, String currentObject);
+    List<PathwayEvent> findMiddleEvents(PrologQueryRequest request);
 
     /**
      * Ejecuta la inferencia y reconstrucción completa de rutas biológicas.

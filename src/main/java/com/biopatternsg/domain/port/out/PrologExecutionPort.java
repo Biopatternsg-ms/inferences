@@ -15,7 +15,7 @@
  */
 package com.biopatternsg.domain.port.out;
 
-import com.biopatternsg.domain.model.DynamicInferenceInput;
+import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
 
 import java.util.Map;
@@ -26,12 +26,7 @@ import java.util.Map;
  */
 public interface PrologExecutionPort {
 
-    PrologExtractedEvents executeDynamicProlog(
-            DynamicInferenceInput input,
-            String objectsPrologContent,
-            String kbPrologContent,
-            boolean hasClosingFilter,
-            int timeoutSeconds);
+    PrologExtractedEvents executeDynamicProlog(PrologDynamicExecutionRequest request);
 
     Map<String, Object> generatePathwaysFromFiles();
 }
