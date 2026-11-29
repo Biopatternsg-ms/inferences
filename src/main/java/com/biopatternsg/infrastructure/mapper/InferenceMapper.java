@@ -19,13 +19,14 @@ import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.infrastructure.dtos.InferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.InferenceResponseDTO;
 import com.biopatternsg.infrastructure.mongo.InferenceCollection;
-import jakarta.enterprise.context.ApplicationScoped;
 import org.bson.types.ObjectId;
 
 import java.util.List;
 
-@ApplicationScoped
-public class InferenceMapper {
+/**
+ * Stateless pure utility mapper for {@link Inference} across DTO, domain, and MongoDB collection representations.
+ */
+public final class InferenceMapper {
 
     private static final List<String> DEFAULT_START_FIRST_ROLES = List.of("LIGAND");
     private static final List<String> DEFAULT_START_SECOND_ROLES = List.of("PROTEIN");
@@ -34,7 +35,11 @@ public class InferenceMapper {
     private static final List<String> DEFAULT_END_FIRST_ROLES = List.of("PROTEIN");
     private static final List<String> DEFAULT_END_SECOND_ROLES = List.of("PROTEIN");
 
-    public Inference toModel(InferenceRequestDTO dto) {
+    private InferenceMapper() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    public static Inference requestToModel(InferenceRequestDTO dto) {
         if (dto == null) {
             return null;
         }
@@ -52,7 +57,7 @@ public class InferenceMapper {
                 .build();
     }
 
-    public InferenceResponseDTO toResponseDTO(Inference model) {
+    public static InferenceResponseDTO modelToResponse(Inference model) {
         if (model == null) {
             return null;
         }
@@ -73,7 +78,7 @@ public class InferenceMapper {
                 .build();
     }
 
-    public InferenceCollection toEntity(Inference model) {
+    public static InferenceCollection modelToCollection(Inference model) {
         if (model == null) {
             return null;
         }
@@ -96,7 +101,7 @@ public class InferenceMapper {
         return entity;
     }
 
-    public Inference toModel(InferenceCollection entity) {
+    public static Inference collectionToModel(InferenceCollection entity) {
         if (entity == null) {
             return null;
         }

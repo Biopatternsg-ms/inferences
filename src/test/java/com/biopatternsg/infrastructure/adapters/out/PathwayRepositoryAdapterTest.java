@@ -16,12 +16,10 @@
 package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.PathwayGraph;
-import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
@@ -34,9 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(MockitoExtension.class)
 class PathwayRepositoryAdapterTest {
-
-    @Mock
-    private PathwayMapper pathwayMapper;
 
     @InjectMocks
     private PathwayRepositoryAdapter adapter;

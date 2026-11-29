@@ -38,7 +38,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
 
-    private final PathwayMapper pathwayMapper;
     private final PubmedIntegrationRepository pubmedIntegrationRepository;
 
     @Override
@@ -77,7 +76,7 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
             log.info("Found {} kb_events in local MongoDB for pipelineId: {}",
                     entities.size(), LogSanitizer.sanitize(pipelineId));
             return entities.stream()
-                    .map(pathwayMapper::toEventModel)
+                    .map(PathwayMapper::kbEventCollectionToModel)
                     .toList();
         }
 
@@ -159,7 +158,7 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
         if (restrictionLevel == null || restrictionLevel.isBlank()
                 || "UNRESTRICTED".equalsIgnoreCase(restrictionLevel)
                 || "NO_RESTRICTED".equalsIgnoreCase(restrictionLevel)) {
-            return entities.stream().map(pathwayMapper::toEventModel).toList();
+            return entities.stream().map(PathwayMapper::kbEventCollectionToModel).toList();
         }
 
         if (alignedObjects == null || alignedObjects.isEmpty()) {
@@ -180,7 +179,7 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
                     .filter(e -> e.getFirst() != null && e.getSecond() != null
                             && alignedSet.contains(e.getFirst().trim().toUpperCase())
                             && alignedSet.contains(e.getSecond().trim().toUpperCase()))
-                    .map(pathwayMapper::toEventModel)
+                    .map(PathwayMapper::kbEventCollectionToModel)
                     .toList();
         }
 
@@ -188,10 +187,10 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
             return entities.stream()
                     .filter(e -> (e.getFirst() != null && alignedSet.contains(e.getFirst().trim().toUpperCase()))
                             || (e.getSecond() != null && alignedSet.contains(e.getSecond().trim().toUpperCase())))
-                    .map(pathwayMapper::toEventModel)
+                    .map(PathwayMapper::kbEventCollectionToModel)
                     .toList();
         }
 
-        return entities.stream().map(pathwayMapper::toEventModel).toList();
+        return entities.stream().map(PathwayMapper::kbEventCollectionToModel).toList();
     }
 }

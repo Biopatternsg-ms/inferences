@@ -31,8 +31,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class InferenceRepositoryAdapter implements InferenceRepository, PanacheMongoRepository<InferenceCollection> {
 
-    private final InferenceMapper inferenceMapper;
-
     @Override
     public Inference save(Inference inference) {
         InferenceCollection existing = find("pipelineId", inference.getPipelineId()).firstResult();
@@ -87,11 +85,11 @@ public class InferenceRepositoryAdapter implements InferenceRepository, PanacheM
                 existing.setEndSecondRoles(List.of("PROTEIN"));
             }
             update(existing);
-            return inferenceMapper.toModel(existing);
+            return InferenceMapper.collectionToModel(existing);
         }
-        InferenceCollection entity = inferenceMapper.toEntity(inference);
+        InferenceCollection entity = InferenceMapper.modelToCollection(inference);
         persistOrUpdate(entity);
-        return inferenceMapper.toModel(entity);
+        return InferenceMapper.collectionToModel(entity);
     }
 
     @Override
@@ -100,7 +98,7 @@ public class InferenceRepositoryAdapter implements InferenceRepository, PanacheM
             return Optional.empty();
         }
         InferenceCollection entity = find("pipelineId", pipelineId).firstResult();
-        return Optional.ofNullable(entity).map(inferenceMapper::toModel);
+        return Optional.ofNullable(entity).map(InferenceMapper::collectionToModel);
     }
 
     @Override
@@ -109,13 +107,13 @@ public class InferenceRepositoryAdapter implements InferenceRepository, PanacheM
             return Optional.empty();
         }
         InferenceCollection entity = findById(new ObjectId(id));
-        return Optional.ofNullable(entity).map(inferenceMapper::toModel);
+        return Optional.ofNullable(entity).map(InferenceMapper::collectionToModel);
     }
 
     @Override
     public List<Inference> findAllInferences() {
         return listAll().stream()
-                .map(inferenceMapper::toModel)
+                .map(InferenceMapper::collectionToModel)
                 .toList();
     }
 }
