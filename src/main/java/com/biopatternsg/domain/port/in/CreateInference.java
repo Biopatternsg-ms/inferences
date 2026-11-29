@@ -17,12 +17,7 @@ package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.Inference;
 
-import java.util.List;
-import java.util.Optional;
+public interface CreateInference {
 
-public interface InferenceUseCase {
-    Inference createInference(Inference inference, String userId);
-    Optional<Inference> getByPipelineId(String pipelineId);
-    Optional<Inference> getInferenceById(String id);
-    List<Inference> getAllInferences();
+    Inference execute(Inference inference, String userId);
 }

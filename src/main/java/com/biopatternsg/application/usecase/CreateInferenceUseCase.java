@@ -17,7 +17,7 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.PipelineStepUpdate;
-import com.biopatternsg.domain.port.in.InferenceUseCase;
+import com.biopatternsg.domain.port.in.CreateInference;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
@@ -28,38 +28,25 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Slf4j
 @ApplicationScoped
 @RequiredArgsConstructor
-public class ManageInferenceUseCase implements InferenceUseCase {
+public class CreateInferenceUseCase implements CreateInference {
 
     private final InferenceRepository inferenceRepository;
     private final ConfigAndControlRepository configAndControlRepository;
 
     @Override
-    public Inference createInference(Inference inference, String userId) {
+    public Inference execute(Inference inference, String userId) {
         boolean summarizeKb = inference.getSummarizeKb() == null || inference.getSummarizeKb();
         int maxDepth = inference.getMaxDepth() != null && inference.getMaxDepth() > 0 ? inference.getMaxDepth() : 10;
-        List<String> startFirstRoles = inference.getStartFirstRoles() != null && !inference.getStartFirstRoles().isEmpty()
-                ? inference.getStartFirstRoles()
-                : List.of("LIGAND");
-        List<String> startSecondRoles = inference.getStartSecondRoles() != null && !inference.getStartSecondRoles().isEmpty()
-                ? inference.getStartSecondRoles()
-                : List.of("PROTEIN");
-        List<String> intermediateFirstRoles = inference.getIntermediateFirstRoles() != null && !inference.getIntermediateFirstRoles().isEmpty()
-                ? inference.getIntermediateFirstRoles()
-                : List.of("PROTEIN");
-        List<String> intermediateSecondRoles = inference.getIntermediateSecondRoles() != null && !inference.getIntermediateSecondRoles().isEmpty()
-                ? inference.getIntermediateSecondRoles()
-                : List.of("PROTEIN");
-        List<String> endFirstRoles = inference.getEndFirstRoles() != null && !inference.getEndFirstRoles().isEmpty()
-                ? inference.getEndFirstRoles()
-                : List.of("PROTEIN");
-        List<String> endSecondRoles = inference.getEndSecondRoles() != null && !inference.getEndSecondRoles().isEmpty()
-                ? inference.getEndSecondRoles()
-                : List.of("PROTEIN");
+        List<String> startFirstRoles = resolveRolesOrDefault(inference.getStartFirstRoles(), List.of("LIGAND"));
+        List<String> startSecondRoles = resolveRolesOrDefault(inference.getStartSecondRoles(), List.of("PROTEIN"));
+        List<String> intermediateFirstRoles = resolveRolesOrDefault(inference.getIntermediateFirstRoles(), List.of("PROTEIN"));
+        List<String> intermediateSecondRoles = resolveRolesOrDefault(inference.getIntermediateSecondRoles(), List.of("PROTEIN"));
+        List<String> endFirstRoles = resolveRolesOrDefault(inference.getEndFirstRoles(), List.of("PROTEIN"));
+        List<String> endSecondRoles = resolveRolesOrDefault(inference.getEndSecondRoles(), List.of("PROTEIN"));
 
         inference.setSummarizeKb(summarizeKb);
         inference.setMaxDepth(maxDepth);
@@ -99,21 +86,7 @@ public class ManageInferenceUseCase implements InferenceUseCase {
         return saved;
     }
 
-    @Override
-    public Optional<Inference> getByPipelineId(String pipelineId) {
-        log.info("Fetching inference configuration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
-        return inferenceRepository.findByPipelineId(pipelineId);
-    }
-
-    @Override
-    public Optional<Inference> getInferenceById(String id) {
-        log.info("Fetching inference by id: {}", LogSanitizer.sanitize(id));
-        return inferenceRepository.findById(id);
-    }
-
-    @Override
-    public List<Inference> getAllInferences() {
-        log.info("Fetching all inferences");
-        return inferenceRepository.findAllInferences();
+    private static List<String> resolveRolesOrDefault(List<String> roles, List<String> fallback) {
+        return (roles != null && !roles.isEmpty()) ? roles : fallback;
     }
 }

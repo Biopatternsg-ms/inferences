@@ -103,17 +103,6 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
         return result;
     }
 
-    @Override
-    public List<String> getClosingObjects(String pipelineId) {
-        log.info("Fetching closing objects for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
-        if (pipelineId == null || pipelineId.isBlank()) {
-            return Collections.emptyList();
-        }
-        return inferenceRepository.findByPipelineId(pipelineId)
-                .map(Inference::getClosingObjects)
-                .orElse(Collections.emptyList());
-    }
-
     private static boolean resolveSummarize(Boolean summarizeKb, Inference inference) {
         if (summarizeKb != null) {
             inference.setSummarizeKb(summarizeKb);

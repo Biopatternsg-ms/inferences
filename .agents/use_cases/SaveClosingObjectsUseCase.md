@@ -2,13 +2,12 @@
 
 ## 1. Business Problem and Purpose
 
-`SaveClosingObjectsUseCase` persists the user's selected target closing objects (and optional `summarizeKb` / `maxDepth` overrides) for a pipeline, notifies `config-and-control` (`SELECT_CLOSING_OBJECTS` `COMPLETED` and `INFER_PATHWAYS` `IN_PROGRESS`), triggers `RunPipelineInference`, and reports `INFER_PATHWAYS` completion or failure. It also serves `getClosingObjects(pipelineId)`.
+`SaveClosingObjectsUseCase` persists the user's selected target closing objects (and optional `summarizeKb` / `maxDepth` overrides) for a pipeline, notifies `config-and-control` (`SELECT_CLOSING_OBJECTS` `COMPLETED` and `INFER_PATHWAYS` `IN_PROGRESS`), triggers `RunPipelineInference`, and reports `INFER_PATHWAYS` completion or failure. (Retrieval of saved closing objects is handled separately by `GetClosingObjectsUseCase`.)
 
 ## 2. Input and Output Contracts
 
 - **Inbound Port**: `com.biopatternsg.domain.port.in.SaveClosingObjects`
   - `execute(SaveClosingObjectsCommand command)` → `DynamicExecutionResult`
-  - `getClosingObjects(String pipelineId)` → `List<String>`
 - **Outbound Ports**:
   - `com.biopatternsg.domain.port.out.repositories.InferenceRepository`
   - `com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository`

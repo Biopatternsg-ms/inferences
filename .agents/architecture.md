@@ -124,12 +124,16 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 
 | Caso de Uso | Puerto In (`domain.port.in`) | Endpoints (`InferenceController`) | Documentación |
 |---|---|---|---|
-| `ManageInferenceUseCase` | `InferenceUseCase` | `POST /inferences`, `GET /inferences`, `GET /inferences/{id}`, `GET /inferences/pipeline/{pipelineId}` | [ManageInferenceUseCase.md](use_cases/ManageInferenceUseCase.md) |
+| `CreateInferenceUseCase` | `CreateInference` | `POST /inferences` | [CreateInferenceUseCase.md](use_cases/CreateInferenceUseCase.md) |
+| `GetInferenceByPipelineIdUseCase` | `GetInferenceByPipelineId` | `GET /inferences/pipeline/{pipelineId}` | [GetInferenceByPipelineIdUseCase.md](use_cases/GetInferenceByPipelineIdUseCase.md) |
+| `GetInferenceByIdUseCase` | `GetInferenceById` | `GET /inferences/{id}` | [GetInferenceByIdUseCase.md](use_cases/GetInferenceByIdUseCase.md) |
+| `GetAllInferencesUseCase` | `GetAllInferences` | `GET /inferences` | [GetAllInferencesUseCase.md](use_cases/GetAllInferencesUseCase.md) |
 | `FindRolesUseCase` | `FindRoles` | `POST /inferences/find-roles` (asíncrono `202`) | [FindRolesUseCase.md](use_cases/FindRolesUseCase.md) |
 | `GetBiologicalObjectsUseCase` | `GetBiologicalObjects` | `GET /inferences/biological-objects/{pipelineId}` | [GetBiologicalObjectsUseCase.md](use_cases/GetBiologicalObjectsUseCase.md) |
 | `UpdateBiologicalObjectsUseCase` | `UpdateBiologicalObjects` | `PUT /inferences/biological-objects/{pipelineId}` (asíncrono `202`) | [UpdateBiologicalObjectsUseCase.md](use_cases/UpdateBiologicalObjectsUseCase.md) |
 | `ResetBiologicalObjectsRolesUseCase` | `ResetBiologicalObjectsRoles` | `DELETE /inferences/biological-objects/{pipelineId}/roles` | [ResetBiologicalObjectsRolesUseCase.md](use_cases/ResetBiologicalObjectsRolesUseCase.md) |
-| `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `GET /inferences/closing-objects/{pipelineId}`, `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | [SaveClosingObjectsUseCase.md](use_cases/SaveClosingObjectsUseCase.md) |
+| `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | [SaveClosingObjectsUseCase.md](use_cases/SaveClosingObjectsUseCase.md) |
+| `GetClosingObjectsUseCase` | `GetClosingObjects` | `GET /inferences/closing-objects/{pipelineId}` | [GetClosingObjectsUseCase.md](use_cases/GetClosingObjectsUseCase.md) |
 | `RunPipelineInferenceUseCase` | `RunPipelineInference` | `POST /inferences/pathways/run` | [RunPipelineInferenceUseCase.md](use_cases/RunPipelineInferenceUseCase.md) |
 | `GeneratePathwaysFromFilesUseCase` | `GeneratePathwaysFromFiles` | `GET /inferences/pathways/from-files` | [GeneratePathwaysFromFilesUseCase.md](use_cases/GeneratePathwaysFromFilesUseCase.md) |
 | `GetPathwaysUseCase` | `GetPathways` | `GET /inferences/pathways/{pipelineId}` | [GetPathwaysUseCase.md](use_cases/GetPathwaysUseCase.md) |
