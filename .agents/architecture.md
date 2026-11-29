@@ -122,15 +122,21 @@ Cualquier cambio de código **DEBE** respetar las reglas validadas en `src/test/
 
 Ubicación: `com.biopatternsg.application.usecase.*`
 
-| Caso de Uso | Puerto In (`domain.port.in`) | Endpoints (`InferenceController`) | Responsabilidad |
+| Caso de Uso | Puerto In (`domain.port.in`) | Endpoints (`InferenceController`) | Documentación |
 |---|---|---|---|
-| `ManageInferenceUseCase` | `InferenceUseCase` | `POST /inferences`, `GET /inferences`, `GET /inferences/{id}`, `GET /inferences/pipeline/{pipelineId}` | Crea/actualiza y consulta la configuración de inferencia por pipeline; notifica `CONFIGURE_INFERENCES`. |
-| `FindRolesUseCase` | `FindRoles` | `POST /inferences/find-roles` (asíncrono `202`) | Evalúa roles biológicos vía MeSH (`ontologies`) según `restrictionLevel`, persiste `roles` en `inferences` y notifica `FIND_ROLES`. |
-| `GetBiologicalObjectsUseCase` | `GetBiologicalObjects` | `GET /inferences/biological-objects/{pipelineId}` | Unifica roles MeSH de `inferences` con biotipos/sinónimos de `kb_objects` (con autocuración si faltan roles). |
-| `UpdateBiologicalObjectsUseCase` | `UpdateBiologicalObjects` | `PUT /inferences/biological-objects/{pipelineId}` (asíncrono `202`) | Persiste roles editados por el usuario en `kb_objects` (`pubmed-integration`) e `inferences`; notifica `UPDATE_BIOLOGICAL_OBJECTS`. |
-| `ResetBiologicalObjectsRolesUseCase` | `ResetBiologicalObjectsRoles` | `DELETE /inferences/biological-objects/{pipelineId}/roles` | Limpia ediciones manuales en `kb_objects`, re-evalúa roles MeSH por defecto y reinicia `UPDATE_BIOLOGICAL_OBJECTS` a `PENDING`. |
-| `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `GET /inferences/closing-objects/{pipelineId}`, `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | Persiste `closingObjects`, notifica `SELECT_CLOSING_OBJECTS` y dispara la inferencia de rutas (`INFER_PATHWAYS`). |
-| `InferPathwaysUseCase` | `InferPathways` | `POST /inferences/pathways/run`, `GET /inferences/pathways/from-files`, `GET /inferences/pathways/{pipelineId}`, `GET /inferences/pathways/{pipelineId}/grouped`, `PUT /inferences/pathways/{pipelineId}/grouped/{groupId}/favorite`, `GET /inferences/pathway-graphs/{pipelineId}`, `DELETE /inferences/pathways/{pipelineId}` | Orquesta la ejecución dinámica en SWI-Prolog, persiste/consulta rutas crudas, agrupadas (con favoritos) y grafos consolidados. |
+| `ManageInferenceUseCase` | `InferenceUseCase` | `POST /inferences`, `GET /inferences`, `GET /inferences/{id}`, `GET /inferences/pipeline/{pipelineId}` | [ManageInferenceUseCase.md](use_cases/ManageInferenceUseCase.md) |
+| `FindRolesUseCase` | `FindRoles` | `POST /inferences/find-roles` (asíncrono `202`) | [FindRolesUseCase.md](use_cases/FindRolesUseCase.md) |
+| `GetBiologicalObjectsUseCase` | `GetBiologicalObjects` | `GET /inferences/biological-objects/{pipelineId}` | [GetBiologicalObjectsUseCase.md](use_cases/GetBiologicalObjectsUseCase.md) |
+| `UpdateBiologicalObjectsUseCase` | `UpdateBiologicalObjects` | `PUT /inferences/biological-objects/{pipelineId}` (asíncrono `202`) | [UpdateBiologicalObjectsUseCase.md](use_cases/UpdateBiologicalObjectsUseCase.md) |
+| `ResetBiologicalObjectsRolesUseCase` | `ResetBiologicalObjectsRoles` | `DELETE /inferences/biological-objects/{pipelineId}/roles` | [ResetBiologicalObjectsRolesUseCase.md](use_cases/ResetBiologicalObjectsRolesUseCase.md) |
+| `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `GET /inferences/closing-objects/{pipelineId}`, `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | [SaveClosingObjectsUseCase.md](use_cases/SaveClosingObjectsUseCase.md) |
+| `RunPipelineInferenceUseCase` | `RunPipelineInference` | `POST /inferences/pathways/run` | [RunPipelineInferenceUseCase.md](use_cases/RunPipelineInferenceUseCase.md) |
+| `GeneratePathwaysFromFilesUseCase` | `GeneratePathwaysFromFiles` | `GET /inferences/pathways/from-files` | [GeneratePathwaysFromFilesUseCase.md](use_cases/GeneratePathwaysFromFilesUseCase.md) |
+| `GetPathwaysUseCase` | `GetPathways` | `GET /inferences/pathways/{pipelineId}` | [GetPathwaysUseCase.md](use_cases/GetPathwaysUseCase.md) |
+| `GetGroupedPathwaysUseCase` | `GetGroupedPathways` | `GET /inferences/pathways/{pipelineId}/grouped` | [GetGroupedPathwaysUseCase.md](use_cases/GetGroupedPathwaysUseCase.md) |
+| `SetGroupedPathwayFavoriteUseCase` | `SetGroupedPathwayFavorite` | `PUT /inferences/pathways/{pipelineId}/grouped/{groupId}/favorite` | [SetGroupedPathwayFavoriteUseCase.md](use_cases/SetGroupedPathwayFavoriteUseCase.md) |
+| `GetPathwayGraphUseCase` | `GetPathwayGraph` | `GET /inferences/pathway-graphs/{pipelineId}` | [GetPathwayGraphUseCase.md](use_cases/GetPathwayGraphUseCase.md) |
+| `DeletePathwaysUseCase` | `DeletePathways` | `DELETE /inferences/pathways/{pipelineId}` | [DeletePathwaysUseCase.md](use_cases/DeletePathwaysUseCase.md) |
 
 ---
 
