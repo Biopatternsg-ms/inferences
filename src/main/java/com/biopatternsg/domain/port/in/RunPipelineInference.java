@@ -17,8 +17,7 @@ package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
-
-import java.util.List;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
 
 /**
  * Inbound port for executing dynamic and production pipeline pathway inference.
@@ -27,11 +26,5 @@ public interface RunPipelineInference {
 
     DynamicExecutionResult runDynamicInference(DynamicInferenceInput input);
 
-    DynamicExecutionResult runPipelineInference(
-            String pipelineId,
-            String user,
-            List<String> restrictedObjects,
-            List<String> closingObjects,
-            boolean summarizeKb,
-            Integer maxDepth);
+    DynamicExecutionResult runPipelineInference(PipelineInferenceCommand command);
 }

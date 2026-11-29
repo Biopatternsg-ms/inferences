@@ -15,6 +15,7 @@
  */
 package com.biopatternsg.infrastructure.adapters.out;
 
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,10 +54,12 @@ class PathwayRepositoryAdapterTest {
     @Test
     @DisplayName("findGroupedByPipelineId and countGroupedByPipelineId should handle null or blank pipelineId gracefully")
     void shouldHandleBlankPipelineIdInGroupedQueries() {
-        assertTrue(adapter.findGroupedByPipelineId(null, null, null, null, null, null, null, 0, 10).isEmpty());
-        assertTrue(adapter.findGroupedByPipelineId("  ", null, null, null, null, null, null, 0, 10).isEmpty());
-        assertEquals(0L, adapter.countGroupedByPipelineId(null, null, null, null, null, null, null));
-        assertEquals(0L, adapter.countGroupedByPipelineId("  ", null, null, null, null, null, null));
+        assertTrue(adapter.findGroupedByPipelineId(null).isEmpty());
+        assertTrue(adapter.findGroupedByPipelineId(new GroupedPathwaysQuery(null, null, null, null, null, null, null, 0, 10)).isEmpty());
+        assertTrue(adapter.findGroupedByPipelineId(new GroupedPathwaysQuery("  ", null, null, null, null, null, null, 0, 10)).isEmpty());
+        assertEquals(0L, adapter.countGroupedByPipelineId(null));
+        assertEquals(0L, adapter.countGroupedByPipelineId(new GroupedPathwaysQuery(null, null, null, null, null, null, null, 0, 10)));
+        assertEquals(0L, adapter.countGroupedByPipelineId(new GroupedPathwaysQuery("  ", null, null, null, null, null, null, 0, 10)));
         assertTrue(adapter.findDistinctGroupedLengthsByPipelineId(null).isEmpty());
         assertTrue(adapter.findDistinctGroupedLengthsByPipelineId(" ").isEmpty());
         assertTrue(adapter.findDistinctGroupedStartObjectsByPipelineId(null).isEmpty());

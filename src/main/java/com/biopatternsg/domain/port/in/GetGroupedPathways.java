@@ -16,20 +16,12 @@
 package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 
 /**
  * Inbound port for querying filtered and paginated grouped pathways.
  */
 public interface GetGroupedPathways {
 
-    GroupedPathwaysPage getGroupedPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite,
-            int page,
-            int size);
+    GroupedPathwaysPage getGroupedPathways(GroupedPathwaysQuery query);
 }

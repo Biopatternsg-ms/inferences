@@ -20,9 +20,11 @@ import com.biopatternsg.domain.model.GraphEdge;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwayObject;
 import com.biopatternsg.domain.model.GroupedPathwayStep;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.model.PathwayEvent;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
 import com.biopatternsg.domain.port.in.FindRoles;
@@ -284,7 +286,7 @@ class InferenceControllerTest {
                 .build();
 
         when(pathwayRepository.countByPipelineId(pipeId)).thenReturn(100L);
-        when(pathwayRepository.findByPipelineId(eq(pipeId), eq("IFNA1"), eq("IRF3"), eq(null), eq(0), eq(10)))
+        when(pathwayRepository.findByPipelineId(new PathwayFilterQuery(pipeId, "IFNA1", "IRF3", null, 0, 10)))
                 .thenReturn(List.of(p1));
 
         given()
@@ -430,11 +432,11 @@ class InferenceControllerTest {
                 .build();
 
         when(pathwayRepository.countByPipelineId(pipeId)).thenReturn(2L);
-        when(pathwayRepository.countGroupedByPipelineId(eq(pipeId), any(), any(), any(), any(), any(), any())).thenReturn(1L);
+        when(pathwayRepository.countGroupedByPipelineId(any(GroupedPathwaysQuery.class))).thenReturn(1L);
         when(pathwayRepository.findDistinctGroupedLengthsByPipelineId(pipeId)).thenReturn(List.of(2));
         when(pathwayRepository.findDistinctGroupedStartObjectsByPipelineId(pipeId)).thenReturn(List.of("A"));
         when(pathwayRepository.findDistinctGroupedEndObjectsByPipelineId(pipeId)).thenReturn(List.of("C"));
-        when(pathwayRepository.findGroupedByPipelineId(eq(pipeId), any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+        when(pathwayRepository.findGroupedByPipelineId(any(GroupedPathwaysQuery.class)))
                 .thenReturn(List.of(g1));
 
         given()
@@ -460,11 +462,11 @@ class InferenceControllerTest {
     void testGetGroupedPathways_NotFound() {
         String pipeId = "pipe-nonexistent";
         when(pathwayRepository.countByPipelineId(pipeId)).thenReturn(0L);
-        when(pathwayRepository.countGroupedByPipelineId(eq(pipeId), any(), any(), any(), any(), any(), any())).thenReturn(0L);
+        when(pathwayRepository.countGroupedByPipelineId(any(GroupedPathwaysQuery.class))).thenReturn(0L);
         when(pathwayRepository.findDistinctGroupedLengthsByPipelineId(pipeId)).thenReturn(Collections.emptyList());
         when(pathwayRepository.findDistinctGroupedStartObjectsByPipelineId(pipeId)).thenReturn(Collections.emptyList());
         when(pathwayRepository.findDistinctGroupedEndObjectsByPipelineId(pipeId)).thenReturn(Collections.emptyList());
-        when(pathwayRepository.findGroupedByPipelineId(eq(pipeId), any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+        when(pathwayRepository.findGroupedByPipelineId(any(GroupedPathwaysQuery.class)))
                 .thenReturn(Collections.emptyList());
 
         given()

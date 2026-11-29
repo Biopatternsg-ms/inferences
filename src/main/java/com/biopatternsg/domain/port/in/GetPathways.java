@@ -16,6 +16,7 @@
 package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.BiologicalPathway;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 
 import java.util.List;
 
@@ -24,13 +25,7 @@ import java.util.List;
  */
 public interface GetPathways {
 
-    List<BiologicalPathway> getPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            int page,
-            int size);
+    List<BiologicalPathway> getPathways(PathwayFilterQuery query);
 
     long countPathways(String pipelineId);
 }

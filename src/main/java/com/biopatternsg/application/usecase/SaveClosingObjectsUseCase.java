@@ -17,6 +17,9 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
+import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
@@ -49,30 +52,26 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
     private final RunPipelineInference runPipelineInference;
 
     @Override
-    public DynamicExecutionResult execute(
-            String pipelineId,
-            List<String> closingObjects,
-            Boolean summarizeKb,
-            Integer maxDepth,
-            String userId
-    ) {
-        log.info("Executing SaveClosingObjects for pipelineId: {}, closingObjects count: {}, summarizeKb: {}, maxDepth: {}, userId: {}",
-                LogSanitizer.sanitize(pipelineId), closingObjects != null ? closingObjects.size() : 0,
-                LogSanitizer.sanitize(summarizeKb), LogSanitizer.sanitize(maxDepth), LogSanitizer.sanitize(userId));
-
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public DynamicExecutionResult execute(SaveClosingObjectsCommand command) {
+        if (command == null || command.pipelineId() == null || command.pipelineId().isBlank()) {
             throw new IllegalArgumentException("PipelineId must not be null or blank");
         }
+        String pipelineId = command.pipelineId();
+        List<String> closingObjects = command.closingObjects();
+        Boolean summarizeKb = command.summarizeKb();
+        Integer maxDepth = command.maxDepth();
+        String userId = command.userId();
 
-        List<String> sanitizedClosing = (closingObjects != null)
-                ? closingObjects.stream()
-                        .filter(s -> s != null && !s.isBlank())
-                        .map(String::trim)
-                        .distinct()
-                        .toList()
-                : List.of();
+        log.info("Executing SaveClosingObjects for pipelineId: {}, closingObjects count: {}, summarizeKb: {}, maxDepth: {}, userId: {}",
+                LogSanitizer.sanitize(pipelineId), closingObjects.size(),
+                LogSanitizer.sanitize(summarizeKb), LogSanitizer.sanitize(maxDepth), LogSanitizer.sanitize(userId));
 
-        // 1. Guardar closingObjects y resolver summarizeKb / maxDepth desde el documento Inference
+        List<String> sanitizedClosing = closingObjects.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+
         boolean effectiveSummarize = Boolean.TRUE.equals(summarizeKb);
         int effectiveDepth = (maxDepth != null && maxDepth > 0) ? maxDepth : 5;
 
@@ -80,137 +79,27 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
         if (inferenceOpt.isPresent()) {
             Inference inference = inferenceOpt.get();
             inference.setClosingObjects(new ArrayList<>(sanitizedClosing));
-
-            if (summarizeKb != null) {
-                effectiveSummarize = summarizeKb;
-                inference.setSummarizeKb(summarizeKb);
-            } else if (inference.getSummarizeKb() != null) {
-                effectiveSummarize = inference.getSummarizeKb();
-            } else {
-                effectiveSummarize = true;
-                inference.setSummarizeKb(true);
-            }
-
-            if (maxDepth != null && maxDepth > 0) {
-                effectiveDepth = maxDepth;
-                inference.setMaxDepth(maxDepth);
-            } else if (inference.getMaxDepth() != null && inference.getMaxDepth() > 0) {
-                effectiveDepth = inference.getMaxDepth();
-            } else {
-                effectiveDepth = 5;
-                inference.setMaxDepth(5);
-            }
-
+            effectiveSummarize = resolveSummarize(summarizeKb, inference);
+            effectiveDepth = resolveDepth(maxDepth, inference);
             inferenceRepository.save(inference);
         } else {
             log.warn("No inference document found for pipelineId: {} when saving closing objects", LogSanitizer.sanitize(pipelineId));
         }
 
-        // 2. Notificar a config-and-control: SELECT_CLOSING_OBJECTS completado
-        Map<String, String> closingMetrics = new LinkedHashMap<>();
-        closingMetrics.put("closingObjectsCount", String.valueOf(sanitizedClosing.size()));
-        closingMetrics.put("statusMessage", sanitizedClosing.isEmpty()
-                ? "No closing filter applied (all terminal objects valid)"
-                : "Target closing objects confirmed: " + sanitizedClosing.size());
+        PipelineInferenceCommand inferenceCommand = new PipelineInferenceCommand(
+                pipelineId, userId, null, sanitizedClosing, effectiveSummarize, effectiveDepth);
+        notifySelectClosingCompleted(pipelineId, userId, sanitizedClosing);
+        notifyInferInProgress(inferenceCommand);
 
-        try {
-            configAndControlRepository.updateStep(
-                    pipelineId,
-                    STEP_SELECT_CLOSING_OBJECTS,
-                    STATUS_COMPLETED,
-                    userId,
-                    closingMetrics
-            );
-        } catch (Exception e) {
-            log.warn("Failed updating step {} in config-and-control for pipeline {}: {}",
-                    STEP_SELECT_CLOSING_OBJECTS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
-        }
-
-        // 3. Notificar a config-and-control: INFER_PATHWAYS en progreso
-        try {
-            configAndControlRepository.updateStep(
-                    pipelineId,
-                    STEP_INFER_PATHWAYS,
-                    STATUS_IN_PROGRESS,
-                    userId,
-                    Map.of(
-                            "statusMessage", "Inference execution triggered in SWI-Prolog",
-                            "summarizeKb", String.valueOf(effectiveSummarize),
-                            "maxDepth", String.valueOf(effectiveDepth)
-                    )
-            );
-        } catch (Exception e) {
-            log.warn("Failed setting step {} to IN_PROGRESS in config-and-control for pipeline {}: {}",
-                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
-        }
-
-        // 4. Ejecutar la inferencia de vías en RAM (capturando Throwable para incluir OutOfMemoryError/Error)
         DynamicExecutionResult result;
         try {
-            result = runPipelineInference.runPipelineInference(
-                    pipelineId,
-                    userId,
-                    null,
-                    sanitizedClosing,
-                    effectiveSummarize,
-                    effectiveDepth
-            );
+            result = runPipelineInference.runPipelineInference(inferenceCommand);
         } catch (Throwable t) {
-            String errorType = t.getClass().getSimpleName();
-            String errorMsg = t.getMessage() != null ? t.getMessage() : errorType;
-            log.error("Fatal error ({}) executing pathway inference for pipelineId {}: {}",
-                    errorType, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(errorMsg), t);
-            try {
-                configAndControlRepository.updateStep(
-                        pipelineId,
-                        STEP_INFER_PATHWAYS,
-                        STATUS_FAILED,
-                        userId,
-                        Map.of(
-                                "statusMessage", "Inference failed (" + errorType + "): " + errorMsg,
-                                "error", errorMsg
-                        )
-                );
-            } catch (Throwable ex) {
-                log.warn("Failed marking step {} as FAILED in config-and-control: {}",
-                        STEP_INFER_PATHWAYS, LogSanitizer.sanitize(ex.getMessage()));
-            }
-            if (t instanceof RuntimeException re) {
-                throw re;
-            }
-            if (t instanceof Error err) {
-                throw err;
-            }
-            throw new RuntimeException("Pathway inference failed: " + errorMsg, t);
+            handleInferenceFailure(pipelineId, userId, t);
+            throw wrapOrRethrow(t);
         }
 
-        // 5. Notificar a config-and-control: INFER_PATHWAYS completado con métricas
-        Map<String, String> inferenceMetrics = new LinkedHashMap<>();
-        int pathwaysCount = result.getPathways() != null ? result.getPathways().size() : 0;
-        int nodesCount = result.getGraph() != null && result.getGraph().getNodes() != null ? result.getGraph().getNodes().size() : 0;
-        int edgesCount = result.getGraph() != null && result.getGraph().getEdges() != null ? result.getGraph().getEdges().size() : 0;
-
-        inferenceMetrics.put("pathwaysCount", String.valueOf(pathwaysCount));
-        inferenceMetrics.put("graphNodesCount", String.valueOf(nodesCount));
-        inferenceMetrics.put("graphEdgesCount", String.valueOf(edgesCount));
-        inferenceMetrics.put("executionTimeMs", String.valueOf(result.getExecutionTimeMs()));
-        inferenceMetrics.put("summarizeKb", String.valueOf(effectiveSummarize));
-        inferenceMetrics.put("maxDepth", String.valueOf(effectiveDepth));
-        inferenceMetrics.put("statusMessage", "Pathway inference completed successfully");
-
-        try {
-            configAndControlRepository.updateStep(
-                    pipelineId,
-                    STEP_INFER_PATHWAYS,
-                    STATUS_COMPLETED,
-                    userId,
-                    inferenceMetrics
-            );
-        } catch (Exception e) {
-            log.warn("Failed setting step {} to COMPLETED in config-and-control for pipeline {}: {}",
-                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
-        }
-
+        notifyInferCompleted(inferenceCommand, result);
         return result;
     }
 
@@ -223,5 +112,111 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
         return inferenceRepository.findByPipelineId(pipelineId)
                 .map(Inference::getClosingObjects)
                 .orElse(Collections.emptyList());
+    }
+
+    private static boolean resolveSummarize(Boolean summarizeKb, Inference inference) {
+        if (summarizeKb != null) {
+            inference.setSummarizeKb(summarizeKb);
+            return summarizeKb;
+        }
+        if (inference.getSummarizeKb() != null) {
+            return inference.getSummarizeKb();
+        }
+        inference.setSummarizeKb(true);
+        return true;
+    }
+
+    private static int resolveDepth(Integer maxDepth, Inference inference) {
+        if (maxDepth != null && maxDepth > 0) {
+            inference.setMaxDepth(maxDepth);
+            return maxDepth;
+        }
+        if (inference.getMaxDepth() != null && inference.getMaxDepth() > 0) {
+            return inference.getMaxDepth();
+        }
+        inference.setMaxDepth(5);
+        return 5;
+    }
+
+    private void notifySelectClosingCompleted(String pipelineId, String userId, List<String> sanitizedClosing) {
+        Map<String, String> closingMetrics = new LinkedHashMap<>();
+        closingMetrics.put("closingObjectsCount", String.valueOf(sanitizedClosing.size()));
+        closingMetrics.put("statusMessage", sanitizedClosing.isEmpty()
+                ? "No closing filter applied (all terminal objects valid)"
+                : "Target closing objects confirmed: " + sanitizedClosing.size());
+        try {
+            configAndControlRepository.updateStep(new PipelineStepUpdate(
+                    pipelineId, STEP_SELECT_CLOSING_OBJECTS, STATUS_COMPLETED, userId, closingMetrics));
+        } catch (Exception e) {
+            log.warn("Failed updating step {} in config-and-control for pipeline {}: {}",
+                    STEP_SELECT_CLOSING_OBJECTS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
+        }
+    }
+
+    private void notifyInferInProgress(PipelineInferenceCommand cmd) {
+        try {
+            configAndControlRepository.updateStep(new PipelineStepUpdate(
+                    cmd.pipelineId(), STEP_INFER_PATHWAYS, STATUS_IN_PROGRESS, cmd.user(),
+                    Map.of(
+                            "statusMessage", "Inference execution triggered in SWI-Prolog",
+                            "summarizeKb", String.valueOf(cmd.summarizeKb()),
+                            "maxDepth", String.valueOf(cmd.maxDepth())
+                    )));
+        } catch (Exception e) {
+            log.warn("Failed setting step {} to IN_PROGRESS in config-and-control for pipeline {}: {}",
+                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(cmd.pipelineId()), LogSanitizer.sanitize(e.getMessage()));
+        }
+    }
+
+    private void handleInferenceFailure(String pipelineId, String userId, Throwable t) {
+        String errorType = t.getClass().getSimpleName();
+        String errorMsg = t.getMessage() != null ? t.getMessage() : errorType;
+        log.error("Fatal error ({}) executing pathway inference for pipelineId {}: {}",
+                errorType, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(errorMsg), t);
+        try {
+            configAndControlRepository.updateStep(new PipelineStepUpdate(
+                    pipelineId, STEP_INFER_PATHWAYS, STATUS_FAILED, userId,
+                    Map.of(
+                            "statusMessage", "Inference failed (" + errorType + "): " + errorMsg,
+                            "error", errorMsg
+                    )));
+        } catch (Throwable ex) {
+            log.warn("Failed marking step {} as FAILED in config-and-control: {}",
+                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(ex.getMessage()));
+        }
+    }
+
+    private void notifyInferCompleted(PipelineInferenceCommand cmd, DynamicExecutionResult result) {
+        Map<String, String> inferenceMetrics = new LinkedHashMap<>();
+        int pathwaysCount = result.getPathways() != null ? result.getPathways().size() : 0;
+        int nodesCount = result.getGraph() != null && result.getGraph().getNodes() != null ? result.getGraph().getNodes().size() : 0;
+        int edgesCount = result.getGraph() != null && result.getGraph().getEdges() != null ? result.getGraph().getEdges().size() : 0;
+
+        inferenceMetrics.put("pathwaysCount", String.valueOf(pathwaysCount));
+        inferenceMetrics.put("graphNodesCount", String.valueOf(nodesCount));
+        inferenceMetrics.put("graphEdgesCount", String.valueOf(edgesCount));
+        inferenceMetrics.put("executionTimeMs", String.valueOf(result.getExecutionTimeMs()));
+        inferenceMetrics.put("summarizeKb", String.valueOf(cmd.summarizeKb()));
+        inferenceMetrics.put("maxDepth", String.valueOf(cmd.maxDepth()));
+        inferenceMetrics.put("statusMessage", "Pathway inference completed successfully");
+
+        try {
+            configAndControlRepository.updateStep(new PipelineStepUpdate(
+                    cmd.pipelineId(), STEP_INFER_PATHWAYS, STATUS_COMPLETED, cmd.user(), inferenceMetrics));
+        } catch (Exception e) {
+            log.warn("Failed setting step {} to COMPLETED in config-and-control for pipeline {}: {}",
+                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(cmd.pipelineId()), LogSanitizer.sanitize(e.getMessage()));
+        }
+    }
+
+    private static RuntimeException wrapOrRethrow(Throwable t) {
+        if (t instanceof RuntimeException re) {
+            return re;
+        }
+        if (t instanceof Error err) {
+            throw err;
+        }
+        String errorMsg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+        return new RuntimeException("Pathway inference failed: " + errorMsg, t);
     }
 }

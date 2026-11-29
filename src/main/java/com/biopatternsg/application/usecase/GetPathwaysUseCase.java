@@ -17,6 +17,7 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.domain.model.BiologicalPathway;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.port.in.GetPathways;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
@@ -36,23 +37,16 @@ public class GetPathwaysUseCase implements GetPathways {
     private final InferenceRepository inferenceRepository;
 
     @Override
-    public List<BiologicalPathway> getPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            int page,
-            int size) {
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public List<BiologicalPathway> getPathways(PathwayFilterQuery query) {
+        if (query == null || query.pipelineId() == null || query.pipelineId().isBlank()) {
             return List.of();
         }
         if (pathwayRepository == null) {
             throw new IllegalStateException("PathwayRepository is not configured");
         }
-        List<BiologicalPathway> pathways = pathwayRepository.findByPipelineId(
-                pipelineId, startObject, endObject, containsObject, page, size);
+        List<BiologicalPathway> pathways = pathwayRepository.findByPipelineId(query);
         PathwayRoleEnricher.enrichPathwayObjectsRoles(
-                pathways, PathwayRoleEnricher.resolveConfiguredRoleMap(pipelineId, inferenceRepository));
+                pathways, PathwayRoleEnricher.resolveConfiguredRoleMap(query.pipelineId(), inferenceRepository));
         return pathways;
     }
 

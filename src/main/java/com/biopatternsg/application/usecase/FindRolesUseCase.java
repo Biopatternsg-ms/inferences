@@ -17,6 +17,7 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.KbEvent;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.model.RoleEvaluationSummary;
 import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
@@ -63,13 +64,13 @@ public class FindRolesUseCase implements FindRoles {
             Optional<Inference> inferenceOpt = inferenceRepository.findByPipelineId(pipelineId);
             if (inferenceOpt.isEmpty()) {
                 log.error("Inference configuration not found for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
-                configAndControlRepository.updateStep(
+                configAndControlRepository.updateStep(new PipelineStepUpdate(
                         pipelineId,
                         STEP_FIND_ROLES,
                         STATUS_FAILED,
                         userId,
                         Map.of("error", "Inference configuration not found for pipeline " + pipelineId)
-                );
+                ));
                 return;
             }
 
@@ -99,13 +100,13 @@ public class FindRolesUseCase implements FindRoles {
             log.error("Error executing FindRolesUseCase for pipeline {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(t.getMessage()), t);
             try {
-                configAndControlRepository.updateStep(
+                configAndControlRepository.updateStep(new PipelineStepUpdate(
                         pipelineId,
                         STEP_FIND_ROLES,
                         STATUS_FAILED,
                         userId,
                         Map.of("error", t.getMessage() != null ? t.getMessage() : "Unexpected error during role discovery")
-                );
+                ));
             } catch (Throwable ex) {
                 log.warn("Failed updating step {} to FAILED in config-and-control: {}",
                         STEP_FIND_ROLES, LogSanitizer.sanitize(ex.getMessage()));
@@ -141,13 +142,13 @@ public class FindRolesUseCase implements FindRoles {
 
         Map<String, String> metrics = getStringStringMap(inference, totalObjects, evalResult);
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 pipelineId,
                 STEP_FIND_ROLES,
                 STATUS_COMPLETED,
                 userId,
                 metrics
-        );
+        ));
     }
 
     private static Map<String, String> getStringStringMap(Inference inference, int totalObjects, RoleEvaluationSummary evalResult) {
@@ -239,13 +240,13 @@ public class FindRolesUseCase implements FindRoles {
         metrics.put("entitiesWithActiveRoles", String.valueOf(evalResult.entitiesWithActiveRoles()));
         metrics.put("statusMessage", "Biological roles identified successfully for RESTRICTED level");
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 pipelineId,
                 STEP_FIND_ROLES,
                 STATUS_COMPLETED,
                 userId,
                 metrics
-        );
+        ));
     }
 
     private RoleEvaluationSummary evaluateRolesForSymbols(List<String> symbols) {
@@ -337,13 +338,13 @@ public class FindRolesUseCase implements FindRoles {
         metrics.put("entitiesWithActiveRoles", String.valueOf(evalResult.entitiesWithActiveRoles()));
         metrics.put("statusMessage", "Biological roles identified successfully for UNRESTRICTED level");
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 pipelineId,
                 STEP_FIND_ROLES,
                 STATUS_COMPLETED,
                 userId,
                 metrics
-        );
+        ));
     }
 
     private void processOtherRestrictionLevels(Inference inference, String userId) {
@@ -357,12 +358,12 @@ public class FindRolesUseCase implements FindRoles {
         metrics.put("restrictionLevel", restrictionLevel);
         metrics.put("statusMessage", "Role evaluation deferred for restriction level " + restrictionLevel);
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 pipelineId,
                 STEP_FIND_ROLES,
                 STATUS_COMPLETED,
                 userId,
                 metrics
-        );
+        ));
     }
 }

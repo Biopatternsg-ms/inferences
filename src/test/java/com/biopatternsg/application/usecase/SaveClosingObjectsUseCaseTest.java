@@ -21,6 +21,9 @@ import com.biopatternsg.domain.model.GraphEdge;
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
+import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
@@ -66,8 +69,9 @@ class SaveClosingObjectsUseCaseTest {
     @Test
     @DisplayName("execute should throw IllegalArgumentException when pipelineId is null or blank")
     void execute_nullPipelineId_throws() {
-        assertThrows(IllegalArgumentException.class, () -> useCase.execute(null, List.of("TP53"), false, 5, "user-1"));
-        assertThrows(IllegalArgumentException.class, () -> useCase.execute("   ", List.of("TP53"), false, 5, "user-1"));
+        assertThrows(IllegalArgumentException.class, () -> useCase.execute(new SaveClosingObjectsCommand(null, List.of("TP53"), false, 5, "user-1")));
+        assertThrows(IllegalArgumentException.class, () -> useCase.execute(new SaveClosingObjectsCommand("   ", List.of("TP53"), false, 5, "user-1")));
+        assertThrows(IllegalArgumentException.class, () -> useCase.execute(null));
     }
 
     @Test
@@ -101,10 +105,10 @@ class SaveClosingObjectsUseCaseTest {
                         .build())
                 .build();
 
-        when(inferPathways.runPipelineInference(eq(pipeId), eq("user-1"), isNull(), eq(closing), eq(false), eq(5)))
+        when(inferPathways.runPipelineInference(new PipelineInferenceCommand(pipeId, "user-1", null, closing, false, 5)))
                 .thenReturn(mockResult);
 
-        DynamicExecutionResult result = useCase.execute(pipeId, closing, false, 5, "user-1");
+        DynamicExecutionResult result = useCase.execute(new SaveClosingObjectsCommand(pipeId, closing, false, 5, "user-1"));
 
         assertNotNull(result);
         assertEquals(2, result.getPathways().size());
@@ -113,37 +117,33 @@ class SaveClosingObjectsUseCaseTest {
 
         // Verify config-and-control calls:
         // 1. SELECT_CLOSING_OBJECTS -> COMPLETED
-        ArgumentCaptor<Map<String, String>> closingMetricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq(pipeId),
-                eq("SELECT_CLOSING_OBJECTS"),
-                eq("COMPLETED"),
-                eq("user-1"),
-                closingMetricsCaptor.capture()
-        );
-        assertEquals("2", closingMetricsCaptor.getValue().get("closingObjectsCount"));
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository, org.mockito.Mockito.times(3)).updateStep(stepCaptor.capture());
+        List<PipelineStepUpdate> updates = stepCaptor.getAllValues();
+
+        PipelineStepUpdate closingUpdate = updates.get(0);
+        assertEquals(pipeId, closingUpdate.pipelineId());
+        assertEquals("SELECT_CLOSING_OBJECTS", closingUpdate.stepName());
+        assertEquals("COMPLETED", closingUpdate.status());
+        assertEquals("user-1", closingUpdate.userId());
+        assertEquals("2", closingUpdate.metrics().get("closingObjectsCount"));
 
         // 2. INFER_PATHWAYS -> IN_PROGRESS
-        verify(configAndControlRepository).updateStep(
-                eq(pipeId),
-                eq("INFER_PATHWAYS"),
-                eq("IN_PROGRESS"),
-                eq("user-1"),
-                anyMap()
-        );
+        PipelineStepUpdate inProgressUpdate = updates.get(1);
+        assertEquals(pipeId, inProgressUpdate.pipelineId());
+        assertEquals("INFER_PATHWAYS", inProgressUpdate.stepName());
+        assertEquals("IN_PROGRESS", inProgressUpdate.status());
+        assertEquals("user-1", inProgressUpdate.userId());
 
         // 3. INFER_PATHWAYS -> COMPLETED
-        ArgumentCaptor<Map<String, String>> inferMetricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq(pipeId),
-                eq("INFER_PATHWAYS"),
-                eq("COMPLETED"),
-                eq("user-1"),
-                inferMetricsCaptor.capture()
-        );
-        assertEquals("2", inferMetricsCaptor.getValue().get("pathwaysCount"));
-        assertEquals("3", inferMetricsCaptor.getValue().get("graphNodesCount"));
-        assertEquals("1", inferMetricsCaptor.getValue().get("graphEdgesCount"));
+        PipelineStepUpdate completedUpdate = updates.get(2);
+        assertEquals(pipeId, completedUpdate.pipelineId());
+        assertEquals("INFER_PATHWAYS", completedUpdate.stepName());
+        assertEquals("COMPLETED", completedUpdate.status());
+        assertEquals("user-1", completedUpdate.userId());
+        assertEquals("2", completedUpdate.metrics().get("pathwaysCount"));
+        assertEquals("3", completedUpdate.metrics().get("graphNodesCount"));
+        assertEquals("1", completedUpdate.metrics().get("graphEdgesCount"));
     }
 
     @Test
@@ -161,14 +161,15 @@ class SaveClosingObjectsUseCaseTest {
                 .graph(PathwayGraph.builder().nodes(List.of()).edges(List.of()).build())
                 .build();
 
-        when(inferPathways.runPipelineInference(eq(pipeId), any(), isNull(), eq(List.of()), anyBoolean(), anyInt()))
+        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
                 .thenReturn(mockResult);
 
-        DynamicExecutionResult result = useCase.execute(pipeId, Collections.emptyList(), null, null, "user-2");
+        DynamicExecutionResult result = useCase.execute(
+                new SaveClosingObjectsCommand(pipeId, Collections.emptyList(), null, null, "user-2"));
 
         assertNotNull(result);
         assertTrue(inference.getClosingObjects().isEmpty());
-        verify(inferPathways).runPipelineInference(eq(pipeId), eq("user-2"), isNull(), eq(List.of()), eq(true), eq(5));
+        verify(inferPathways).runPipelineInference(new PipelineInferenceCommand(pipeId, "user-2", null, List.of(), true, 5));
     }
 
     @Test
@@ -176,18 +177,18 @@ class SaveClosingObjectsUseCaseTest {
     void execute_inferenceThrows_marksFailed() {
         String pipeId = "pipe-err";
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(new Inference()));
-        when(inferPathways.runPipelineInference(any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
                 .thenThrow(new RuntimeException("Prolog timeout"));
 
-        assertThrows(RuntimeException.class, () -> useCase.execute(pipeId, List.of("TP53"), false, 5, "user-err"));
+        assertThrows(RuntimeException.class, () -> useCase.execute(
+                new SaveClosingObjectsCommand(pipeId, List.of("TP53"), false, 5, "user-err")));
 
-        verify(configAndControlRepository).updateStep(
-                eq(pipeId),
-                eq("INFER_PATHWAYS"),
-                eq("FAILED"),
-                eq("user-err"),
-                anyMap()
-        );
+        verify(configAndControlRepository).updateStep(org.mockito.ArgumentMatchers.argThat(update ->
+                pipeId.equals(update.pipelineId())
+                        && "INFER_PATHWAYS".equals(update.stepName())
+                        && "FAILED".equals(update.status())
+                        && "user-err".equals(update.userId())
+        ));
     }
 
     @Test
@@ -195,18 +196,18 @@ class SaveClosingObjectsUseCaseTest {
     void execute_inferenceThrowsError_marksFailed() {
         String pipeId = "pipe-oom";
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(new Inference()));
-        when(inferPathways.runPipelineInference(any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
                 .thenThrow(new OutOfMemoryError("Java heap space"));
 
-        assertThrows(OutOfMemoryError.class, () -> useCase.execute(pipeId, List.of(), true, 5, "user-oom"));
+        assertThrows(OutOfMemoryError.class, () -> useCase.execute(
+                new SaveClosingObjectsCommand(pipeId, List.of(), true, 5, "user-oom")));
 
-        verify(configAndControlRepository).updateStep(
-                eq(pipeId),
-                eq("INFER_PATHWAYS"),
-                eq("FAILED"),
-                eq("user-oom"),
-                anyMap()
-        );
+        verify(configAndControlRepository).updateStep(org.mockito.ArgumentMatchers.argThat(update ->
+                pipeId.equals(update.pipelineId())
+                        && "INFER_PATHWAYS".equals(update.stepName())
+                        && "FAILED".equals(update.status())
+                        && "user-oom".equals(update.userId())
+        ));
     }
 
     @Test

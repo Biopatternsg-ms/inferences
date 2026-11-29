@@ -15,6 +15,7 @@
  */
 package com.biopatternsg.application.usecase;
 
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
@@ -59,13 +60,13 @@ public class ResetBiologicalObjectsRolesUseCase implements ResetBiologicalObject
         Map<String, String> metrics = new LinkedHashMap<>();
         metrics.put("statusMessage", "Biological objects roles reset to default biotypes and MeSH criteria");
 
-        configAndControlRepository.updateStep(
+        configAndControlRepository.updateStep(new PipelineStepUpdate(
                 pipelineId,
                 STEP_UPDATE_BIOLOGICAL_OBJECTS,
                 STATUS_PENDING,
                 effectiveUserId,
                 metrics
-        );
+        ));
 
         log.info("ResetBiologicalObjectsRoles completed successfully for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
     }

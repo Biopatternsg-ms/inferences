@@ -19,7 +19,11 @@ import com.biopatternsg.domain.model.BiologicalObject;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
+import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.DeletePathways;
 import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
@@ -191,12 +195,14 @@ public class InferenceController {
 
         try {
             DynamicExecutionResult result = runPipelineInference.runPipelineInference(
-                    request.getPipelineId(),
-                    effectiveUser,
-                    request.getRestrictedObjects(),
-                    request.getClosingObjects(),
-                    request.isSummarizeKb(),
-                    request.getMaxDepth()
+                    new PipelineInferenceCommand(
+                            request.getPipelineId(),
+                            effectiveUser,
+                            request.getRestrictedObjects(),
+                            request.getClosingObjects(),
+                            request.isSummarizeKb(),
+                            request.getMaxDepth()
+                    )
             );
 
             PathwayInferenceResponseDTO response = PathwayMapper.modelToResponse(result);
@@ -281,7 +287,9 @@ public class InferenceController {
                 LogSanitizer.sanitize(startObject), LogSanitizer.sanitize(endObject), LogSanitizer.sanitize(containsObject));
 
         GroupedPathwaysPage pageModel = getGroupedPathways.getGroupedPathways(
-                pipelineId, startObject, endObject, containsObject, length, search, favorite, page, size);
+                new GroupedPathwaysQuery(
+                        pipelineId, startObject, endObject, containsObject, length, search, favorite, page, size
+                ));
 
         boolean hasNoDataAtAll = pageModel == null || (
                 pageModel.getTotalRawPathways() == 0
@@ -354,7 +362,8 @@ public class InferenceController {
                 LogSanitizer.sanitize(startObject), LogSanitizer.sanitize(endObject), LogSanitizer.sanitize(containsObject));
 
         long total = getPathways.countPathways(pipelineId);
-        List<BiologicalPathway> pathways = getPathways.getPathways(pipelineId, startObject, endObject, containsObject, page, size);
+        List<BiologicalPathway> pathways = getPathways.getPathways(
+                new PathwayFilterQuery(pipelineId, startObject, endObject, containsObject, page, size));
 
         return Response.ok(pathways)
                 .header("X-Total-Count", total)
@@ -574,7 +583,7 @@ public class InferenceController {
 
         CompletableFuture.runAsync(() -> {
             try {
-                saveClosingObjects.execute(pipelineId, closingObjects, summarize, maxDepth, userId);
+                saveClosingObjects.execute(new SaveClosingObjectsCommand(pipelineId, closingObjects, summarize, maxDepth, userId));
             } catch (Throwable t) {
                 log.error("Error executing saveClosingObjects asynchronously for pipeline: {}", LogSanitizer.sanitize(pipelineId), t);
             }

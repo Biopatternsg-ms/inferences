@@ -15,21 +15,13 @@
  */
 package com.biopatternsg.application.services;
 
-import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.PathwayGraph;
-
-import java.util.List;
-import java.util.Map;
+import com.biopatternsg.domain.model.PathwayGraphBuildRequest;
 
 /**
  * Application service for consolidating inferred biological pathways into a {@link PathwayGraph}.
  */
 public interface PathwayGraphConsolidationService {
 
-    PathwayGraph buildConsolidatedGraph(
-            String pipelineId,
-            String user,
-            List<BiologicalPathway> pathways,
-            Map<String, String> primaryRoleMap,
-            long executionTimeMs);
+    PathwayGraph buildConsolidatedGraph(PathwayGraphBuildRequest request);
 }

@@ -16,6 +16,7 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,13 +100,13 @@ class ManageInferenceUseCaseTest {
         expectedMetrics.put("End First Roles", "PROTEIN");
         expectedMetrics.put("End Second Roles", "PROTEIN");
 
-        verify(configAndControlRepository).updateStep(
+        verify(configAndControlRepository).updateStep(new PipelineStepUpdate(
                 "pipeline-123",
                 "CONFIGURE_INFERENCES",
                 "COMPLETED",
                 "user-123",
                 expectedMetrics
-        );
+        ));
     }
 
     @Test

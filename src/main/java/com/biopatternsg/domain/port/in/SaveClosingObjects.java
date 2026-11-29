@@ -16,10 +16,13 @@
 package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
+import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 
 import java.util.List;
 
 public interface SaveClosingObjects {
-    DynamicExecutionResult execute(String pipelineId, List<String> closingObjects, Boolean summarizeKb, Integer maxDepth, String userId);
+
+    DynamicExecutionResult execute(SaveClosingObjectsCommand command);
+
     List<String> getClosingObjects(String pipelineId);
 }

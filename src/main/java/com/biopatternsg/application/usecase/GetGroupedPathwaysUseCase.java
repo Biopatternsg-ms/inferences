@@ -18,6 +18,7 @@ package com.biopatternsg.application.usecase;
 import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
@@ -37,17 +38,11 @@ public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
     private final InferenceRepository inferenceRepository;
 
     @Override
-    public GroupedPathwaysPage getGroupedPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite,
-            int page,
-            int size) {
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public GroupedPathwaysPage getGroupedPathways(GroupedPathwaysQuery query) {
+        if (query == null || query.pipelineId() == null || query.pipelineId().isBlank()) {
+            int safePage = query != null ? Math.max(query.page(), 0) : 0;
+            int safeSize = query != null ? query.size() : 0;
+            String pipelineId = query != null ? query.pipelineId() : null;
             return GroupedPathwaysPage.builder()
                     .pipelineId(pipelineId)
                     .totalRawPathways(0L)
@@ -55,8 +50,8 @@ public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
                     .availableLengths(List.of())
                     .availableStartObjects(List.of())
                     .availableEndObjects(List.of())
-                    .page(Math.max(page, 0))
-                    .size(size)
+                    .page(safePage)
+                    .size(safeSize)
                     .groups(List.of())
                     .build();
         }
@@ -64,10 +59,9 @@ public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
             throw new IllegalStateException("PathwayRepository is not configured");
         }
 
-        long totalGroups = pathwayRepository.countGroupedByPipelineId(
-                pipelineId, startObject, endObject, containsObject, length, search, favorite);
-        List<GroupedPathway> groups = pathwayRepository.findGroupedByPipelineId(
-                pipelineId, startObject, endObject, containsObject, length, search, favorite, page, size);
+        String pipelineId = query.pipelineId();
+        long totalGroups = pathwayRepository.countGroupedByPipelineId(query);
+        List<GroupedPathway> groups = pathwayRepository.findGroupedByPipelineId(query);
         List<Integer> availableLengths = pathwayRepository.findDistinctGroupedLengthsByPipelineId(pipelineId);
         List<String> availableStartObjects = pathwayRepository.findDistinctGroupedStartObjectsByPipelineId(pipelineId);
         List<String> availableEndObjects = pathwayRepository.findDistinctGroupedEndObjectsByPipelineId(pipelineId);
@@ -83,8 +77,8 @@ public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
                 .availableLengths(availableLengths)
                 .availableStartObjects(availableStartObjects)
                 .availableEndObjects(availableEndObjects)
-                .page(Math.max(page, 0))
-                .size(size)
+                .page(Math.max(query.page(), 0))
+                .size(query.size())
                 .groups(groups)
                 .build();
     }

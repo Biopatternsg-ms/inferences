@@ -19,7 +19,9 @@ import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwayObject;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
@@ -57,17 +59,17 @@ class PathwayQueryAndManagementUseCasesTest {
                 .pipelineId("p-1")
                 .objects(List.of(new PathwayObject("IL6", "protein")))
                 .build();
-        when(pathwayRepository.findByPipelineId("p-1", null, null, null, 0, 10)).thenReturn(List.of(pw));
+        when(pathwayRepository.findByPipelineId(new PathwayFilterQuery("p-1", null, null, null, 0, 10))).thenReturn(List.of(pw));
         when(pathwayRepository.countByPipelineId("p-1")).thenReturn(1L);
         when(inferenceRepository.findByPipelineId("p-1")).thenReturn(Optional.of(
                 Inference.builder().pipelineId("p-1").roles(Map.of("IL6", List.of("ligand"))).build()
         ));
 
-        List<BiologicalPathway> result = useCase.getPathways("p-1", null, null, null, 0, 10);
+        List<BiologicalPathway> result = useCase.getPathways(new PathwayFilterQuery("p-1", null, null, null, 0, 10));
         assertEquals(1, result.size());
         assertEquals("ligand", result.get(0).getObjects().get(0).getRole());
         assertEquals(1L, useCase.countPathways("p-1"));
-        assertTrue(useCase.getPathways(" ", null, null, null, 0, 10).isEmpty());
+        assertTrue(useCase.getPathways(new PathwayFilterQuery(" ", null, null, null, 0, 10)).isEmpty());
         assertEquals(0L, useCase.countPathways(null));
     }
 
@@ -78,8 +80,9 @@ class PathwayQueryAndManagementUseCasesTest {
                 .groupId("IL6->STAT3")
                 .objects(List.of(new GroupedPathwayObject("IL6", "protein", 1)))
                 .build();
-        when(pathwayRepository.countGroupedByPipelineId("p-1", null, null, null, null, null, null)).thenReturn(1L);
-        when(pathwayRepository.findGroupedByPipelineId("p-1", null, null, null, null, null, null, 0, 20))
+        GroupedPathwaysQuery query = new GroupedPathwaysQuery("p-1", null, null, null, null, null, null, 0, 20);
+        when(pathwayRepository.countGroupedByPipelineId(query)).thenReturn(1L);
+        when(pathwayRepository.findGroupedByPipelineId(query))
                 .thenReturn(List.of(group));
         when(pathwayRepository.findDistinctGroupedLengthsByPipelineId("p-1")).thenReturn(List.of(1));
         when(pathwayRepository.findDistinctGroupedStartObjectsByPipelineId("p-1")).thenReturn(List.of("IL6"));
@@ -89,11 +92,12 @@ class PathwayQueryAndManagementUseCasesTest {
                 Inference.builder().pipelineId("p-1").roles(Map.of("IL6", List.of("ligand"))).build()
         ));
 
-        GroupedPathwaysPage page = useCase.getGroupedPathways("p-1", null, null, null, null, null, null, 0, 20);
+        GroupedPathwaysPage page = useCase.getGroupedPathways(query);
         assertEquals(3L, page.getTotalRawPathways());
         assertEquals(1L, page.getTotalGroups());
         assertEquals("ligand", page.getGroups().get(0).getObjects().get(0).getRole());
-        assertTrue(useCase.getGroupedPathways("", null, null, null, null, null, null, 0, 20).getGroups().isEmpty());
+        assertTrue(useCase.getGroupedPathways(
+                new GroupedPathwaysQuery("", null, null, null, null, null, null, 0, 20)).getGroups().isEmpty());
     }
 
     @Test

@@ -17,6 +17,8 @@ package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
+import com.biopatternsg.domain.model.GroupedPathwaysQuery;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
@@ -143,21 +145,24 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
     }
 
     @Override
-    public List<BiologicalPathway> findByPipelineId(String pipelineId, String startObject, String endObject, String containsObject, int page, int size) {
-        Document query = new Document("pipelineId", pipelineId);
-        if (startObject != null && !startObject.isBlank()) {
-            query.append("startObject", startObject);
+    public List<BiologicalPathway> findByPipelineId(PathwayFilterQuery filterQuery) {
+        if (filterQuery == null || filterQuery.pipelineId() == null || filterQuery.pipelineId().isBlank()) {
+            return List.of();
         }
-        if (endObject != null && !endObject.isBlank()) {
-            query.append("endObject", endObject);
+        Document query = new Document("pipelineId", filterQuery.pipelineId());
+        if (filterQuery.startObject() != null && !filterQuery.startObject().isBlank()) {
+            query.append("startObject", filterQuery.startObject());
         }
-        if (containsObject != null && !containsObject.isBlank()) {
-            query.append("objects.name", containsObject);
+        if (filterQuery.endObject() != null && !filterQuery.endObject().isBlank()) {
+            query.append("endObject", filterQuery.endObject());
+        }
+        if (filterQuery.containsObject() != null && !filterQuery.containsObject().isBlank()) {
+            query.append("objects.name", filterQuery.containsObject());
         }
 
         PanacheQuery<PathwayCollection> panacheQuery = find(query);
-        if (page >= 0 && size > 0) {
-            panacheQuery = panacheQuery.page(Page.of(page, size));
+        if (filterQuery.page() >= 0 && filterQuery.size() > 0) {
+            panacheQuery = panacheQuery.page(Page.of(filterQuery.page(), filterQuery.size()));
         }
         return panacheQuery.list().stream()
                 .map(PathwayMapper::collectionToModel)
@@ -165,23 +170,14 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
     }
 
     @Override
-    public List<GroupedPathway> findGroupedByPipelineId(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite,
-            int page,
-            int size) {
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public List<GroupedPathway> findGroupedByPipelineId(GroupedPathwaysQuery groupedQuery) {
+        if (groupedQuery == null || groupedQuery.pipelineId() == null || groupedQuery.pipelineId().isBlank()) {
             return List.of();
         }
-        Document query = buildGroupedQuery(pipelineId, startObject, endObject, containsObject, length, search, favorite);
+        Document query = buildGroupedQuery(groupedQuery);
         PanacheQuery<GroupedPathwayCollection> panacheQuery = GroupedPathwayCollection.find(query);
-        if (page >= 0 && size > 0) {
-            panacheQuery = panacheQuery.page(Page.of(page, size));
+        if (groupedQuery.page() >= 0 && groupedQuery.size() > 0) {
+            panacheQuery = panacheQuery.page(Page.of(groupedQuery.page(), groupedQuery.size()));
         }
         return panacheQuery.list().stream()
                 .map(GroupedPathwayMapper::collectionToModel)
@@ -189,18 +185,11 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
     }
 
     @Override
-    public long countGroupedByPipelineId(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite) {
-        if (pipelineId == null || pipelineId.isBlank()) {
+    public long countGroupedByPipelineId(GroupedPathwaysQuery groupedQuery) {
+        if (groupedQuery == null || groupedQuery.pipelineId() == null || groupedQuery.pipelineId().isBlank()) {
             return 0L;
         }
-        Document query = buildGroupedQuery(pipelineId, startObject, endObject, containsObject, length, search, favorite);
+        Document query = buildGroupedQuery(groupedQuery);
         return GroupedPathwayCollection.count(query);
     }
 
@@ -277,32 +266,25 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
         return false;
     }
 
-    private Document buildGroupedQuery(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite) {
-        Document query = new Document("pipelineId", pipelineId);
-        if (Boolean.TRUE.equals(favorite)) {
+    private Document buildGroupedQuery(GroupedPathwaysQuery groupedQuery) {
+        Document query = new Document("pipelineId", groupedQuery.pipelineId());
+        if (Boolean.TRUE.equals(groupedQuery.favorite())) {
             query.append("favorite", true);
         }
-        if (startObject != null && !startObject.isBlank()) {
-            query.append("startObject", startObject.trim());
+        if (groupedQuery.startObject() != null && !groupedQuery.startObject().isBlank()) {
+            query.append("startObject", groupedQuery.startObject().trim());
         }
-        if (endObject != null && !endObject.isBlank()) {
-            query.append("endObject", endObject.trim());
+        if (groupedQuery.endObject() != null && !groupedQuery.endObject().isBlank()) {
+            query.append("endObject", groupedQuery.endObject().trim());
         }
-        if (containsObject != null && !containsObject.isBlank()) {
-            query.append("objects.name", containsObject);
+        if (groupedQuery.containsObject() != null && !groupedQuery.containsObject().isBlank()) {
+            query.append("objects.name", groupedQuery.containsObject());
         }
-        if (length != null && length > 0) {
-            query.append("length", length);
+        if (groupedQuery.length() != null && groupedQuery.length() > 0) {
+            query.append("length", groupedQuery.length());
         }
-        if (search != null && !search.isBlank()) {
-            String escaped = Pattern.quote(search.trim());
+        if (groupedQuery.search() != null && !groupedQuery.search().isBlank()) {
+            String escaped = Pattern.quote(groupedQuery.search().trim());
             Document regexDoc = new Document("$regex", escaped).append("$options", "i");
             query.append("$or", List.of(
                     new Document("groupId", regexDoc),

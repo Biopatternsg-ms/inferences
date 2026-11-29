@@ -17,6 +17,7 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.KbEvent;
+import com.biopatternsg.domain.model.PipelineStepUpdate;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.OntologiesRepository;
@@ -119,17 +120,15 @@ class FindRolesUseCaseTest {
         assertTrue(saved.getRoles().containsKey("UNKNOWN_ENTITY"));
         assertTrue(saved.getRoles().get("UNKNOWN_ENTITY").isEmpty());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-123"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals("pipeline-123", update.pipelineId());
+        assertEquals("FIND_ROLES", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals("user-123", update.userId());
 
-        Map<String, String> capturedMetrics = metricsCaptor.getValue();
+        Map<String, String> capturedMetrics = update.metrics();
         assertEquals("VERY_RESTRICTED", capturedMetrics.get("restrictionLevel"));
         assertEquals("3", capturedMetrics.get("totalAlignedObjects"));
         assertEquals("2", capturedMetrics.get("meshIdsFound"));
@@ -195,17 +194,15 @@ class FindRolesUseCaseTest {
         assertEquals(List.of("PROTEIN"), saved.getRoles().get("BARD1"));
 
         // Verify metrics
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-456"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals("pipeline-456", update.pipelineId());
+        assertEquals("FIND_ROLES", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals("user-123", update.userId());
 
-        Map<String, String> capturedMetrics = metricsCaptor.getValue();
+        Map<String, String> capturedMetrics = update.metrics();
         assertEquals("RESTRICTED", capturedMetrics.get("restrictionLevel"));
         assertEquals("1", capturedMetrics.get("totalAlignedObjects"));
         assertEquals("2", capturedMetrics.get("coOccurringObjectsFound"));
@@ -235,17 +232,15 @@ class FindRolesUseCaseTest {
         assertEquals(1, saved.getRoles().size());
         assertEquals(List.of("PROTEIN"), saved.getRoles().get("BRCA1"));
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-456"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals("pipeline-456", update.pipelineId());
+        assertEquals("FIND_ROLES", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals("user-123", update.userId());
 
-        Map<String, String> capturedMetrics = metricsCaptor.getValue();
+        Map<String, String> capturedMetrics = update.metrics();
         assertEquals("RESTRICTED", capturedMetrics.get("restrictionLevel"));
         assertEquals("1", capturedMetrics.get("totalAlignedObjects"));
         assertEquals("0", capturedMetrics.get("coOccurringObjectsFound"));
@@ -284,17 +279,15 @@ class FindRolesUseCaseTest {
         assertTrue(saved.getRoles().containsKey("MDM2"));
         assertTrue(saved.getRoles().containsKey("CDKN1A"));
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-789"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals("pipeline-789", update.pipelineId());
+        assertEquals("FIND_ROLES", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals("user-123", update.userId());
 
-        Map<String, String> metrics = metricsCaptor.getValue();
+        Map<String, String> metrics = update.metrics();
         assertEquals("UNRESTRICTED", metrics.get("restrictionLevel"));
         assertEquals("2", metrics.get("totalEvents"));
         assertEquals("3", metrics.get("totalEvaluatedObjects"));
@@ -319,17 +312,15 @@ class FindRolesUseCaseTest {
         verify(inferenceRepository).save(inferenceCaptor.capture());
         assertTrue(inferenceCaptor.getValue().getRoles().isEmpty());
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Map<String, String>> metricsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-789"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                metricsCaptor.capture()
-        );
+        ArgumentCaptor<PipelineStepUpdate> stepCaptor = ArgumentCaptor.forClass(PipelineStepUpdate.class);
+        verify(configAndControlRepository).updateStep(stepCaptor.capture());
+        PipelineStepUpdate update = stepCaptor.getValue();
+        assertEquals("pipeline-789", update.pipelineId());
+        assertEquals("FIND_ROLES", update.stepName());
+        assertEquals("COMPLETED", update.status());
+        assertEquals("user-123", update.userId());
 
-        Map<String, String> metrics = metricsCaptor.getValue();
+        Map<String, String> metrics = update.metrics();
         assertEquals("NO_RESTRICTED", metrics.get("restrictionLevel"));
         assertEquals("0", metrics.get("totalEvents"));
         assertEquals("0", metrics.get("totalEvaluatedObjects"));
@@ -348,13 +339,13 @@ class FindRolesUseCaseTest {
 
         verifyNoInteractions(ontologiesRepository);
         verifyNoInteractions(pubmedIntegrationRepository);
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-999"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                argThat(metrics -> metrics.get("statusMessage").contains("deferred"))
-        );
+        verify(configAndControlRepository).updateStep(argThat(update ->
+                "pipeline-999".equals(update.pipelineId())
+                        && "FIND_ROLES".equals(update.stepName())
+                        && "COMPLETED".equals(update.status())
+                        && "user-123".equals(update.userId())
+                        && update.metrics().get("statusMessage").contains("deferred")
+        ));
     }
 
     @Test
@@ -364,13 +355,13 @@ class FindRolesUseCaseTest {
 
         findRolesUseCase.execute("unknown-pipeline", List.of("BRCA1"), "user-123");
 
-        verify(configAndControlRepository).updateStep(
-                eq("unknown-pipeline"),
-                eq("FIND_ROLES"),
-                eq("FAILED"),
-                eq("user-123"),
-                argThat(metrics -> metrics.containsKey("error"))
-        );
+        verify(configAndControlRepository).updateStep(argThat(update ->
+                "unknown-pipeline".equals(update.pipelineId())
+                        && "FIND_ROLES".equals(update.stepName())
+                        && "FAILED".equals(update.status())
+                        && "user-123".equals(update.userId())
+                        && update.metrics().containsKey("error")
+        ));
     }
 
     @Test
@@ -381,13 +372,13 @@ class FindRolesUseCaseTest {
 
         findRolesUseCase.execute("pipeline-123", List.of("BRCA1"), "user-123");
 
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-123"),
-                eq("FIND_ROLES"),
-                eq("FAILED"),
-                eq("user-123"),
-                argThat(metrics -> metrics.containsKey("error"))
-        );
+        verify(configAndControlRepository).updateStep(argThat(update ->
+                "pipeline-123".equals(update.pipelineId())
+                        && "FIND_ROLES".equals(update.stepName())
+                        && "FAILED".equals(update.status())
+                        && "user-123".equals(update.userId())
+                        && update.metrics().containsKey("error")
+        ));
     }
 
     @Test
@@ -407,12 +398,11 @@ class FindRolesUseCaseTest {
         Inference saved = inferenceCaptor.getValue();
         assertEquals(Map.of("BRCA1", List.of("PROTEIN")), saved.getRoles());
 
-        verify(configAndControlRepository).updateStep(
-                eq("pipeline-123"),
-                eq("FIND_ROLES"),
-                eq("COMPLETED"),
-                eq("user-123"),
-                anyMap()
-        );
+        verify(configAndControlRepository).updateStep(argThat(update ->
+                "pipeline-123".equals(update.pipelineId())
+                        && "FIND_ROLES".equals(update.stepName())
+                        && "COMPLETED".equals(update.status())
+                        && "user-123".equals(update.userId())
+        ));
     }
 }

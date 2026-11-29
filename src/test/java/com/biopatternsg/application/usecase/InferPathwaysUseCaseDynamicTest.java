@@ -25,7 +25,9 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
 import com.biopatternsg.domain.model.PathwayEvent;
+import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
+import com.biopatternsg.domain.model.PipelineInferenceCommand;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
@@ -210,9 +212,11 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should throw IllegalArgumentException when pipelineId is blank")
     void shouldThrowWhenPipelineIdIsBlank() {
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference("", "user", List.of(), List.of(), false, 5));
+                useCase.runPipelineInference(new PipelineInferenceCommand("", "user", List.of(), List.of(), false, 5)));
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(null, "user", List.of(), List.of(), false, 5));
+                useCase.runPipelineInference(new PipelineInferenceCommand(null, "user", List.of(), List.of(), false, 5)));
+        assertThrows(IllegalArgumentException.class, () ->
+                useCase.runPipelineInference(null));
     }
 
     @Test
@@ -227,7 +231,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .thenReturn(Collections.emptyList());
 
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference("empty-pipe", "user", List.of(), List.of(), false, 5));
+                useCase.runPipelineInference(new PipelineInferenceCommand("empty-pipe", "user", List.of(), List.of(), false, 5)));
     }
 
     @Test
@@ -237,7 +241,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(pipeId, "user", List.of(), List.of(), false, 5));
+                useCase.runPipelineInference(new PipelineInferenceCommand(pipeId, "user", List.of(), List.of(), false, 5)));
     }
 
     @Test
@@ -262,14 +266,14 @@ class InferPathwaysUseCaseDynamicTest {
         when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), any(), any())).thenReturn(events);
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
 
-        DynamicExecutionResult result = useCase.runPipelineInference(
+        DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
                 pipeId,
                 "investigador_01",
                 List.of("IFNA1", "IRF7", "IRF3"),
                 List.of("IRF3"),
                 false,
                 5
-        );
+        ));
 
         assertNotNull(result);
         assertEquals(pipeId, result.getPipelineId());
@@ -300,19 +304,21 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should query pathways, count, and delete by pipelineId")
     void shouldQueryPathwaysCountAndDelete() {
         BiologicalPathway p = BiologicalPathway.builder().pipelineId("test-pipe").build();
-        when(pathwayRepository.findByPipelineId("test-pipe", "IFNA1", "IRF3", null, 0, 10))
+        when(pathwayRepository.findByPipelineId(new PathwayFilterQuery("test-pipe", "IFNA1", "IRF3", null, 0, 10)))
                 .thenReturn(List.of(p));
         when(pathwayRepository.countByPipelineId("test-pipe")).thenReturn(42L);
         when(pathwayRepository.deleteByPipelineId("test-pipe")).thenReturn(42L);
 
         GetPathwaysUseCase getPathwaysUseCase = new GetPathwaysUseCase(pathwayRepository, inferenceRepository);
         DeletePathwaysUseCase deletePathwaysUseCase = new DeletePathwaysUseCase(pathwayRepository);
-        List<BiologicalPathway> res = getPathwaysUseCase.getPathways("test-pipe", "IFNA1", "IRF3", null, 0, 10);
+        List<BiologicalPathway> res = getPathwaysUseCase.getPathways(
+                new PathwayFilterQuery("test-pipe", "IFNA1", "IRF3", null, 0, 10));
         assertEquals(1, res.size());
         assertEquals(42L, getPathwaysUseCase.countPathways("test-pipe"));
         assertEquals(42L, deletePathwaysUseCase.deletePathways("test-pipe"));
 
-        assertEquals(0, getPathwaysUseCase.getPathways("", null, null, null, 0, 10).size());
+        assertEquals(0, getPathwaysUseCase.getPathways(
+                new PathwayFilterQuery("", null, null, null, 0, 10)).size());
         assertEquals(0L, getPathwaysUseCase.countPathways(""));
         assertEquals(0L, deletePathwaysUseCase.deletePathways(""));
     }
@@ -348,14 +354,14 @@ class InferPathwaysUseCaseDynamicTest {
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
         when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), any(), any())).thenReturn(events);
 
-        DynamicExecutionResult result = useCaseWithInferenceRepo.runPipelineInference(
+        DynamicExecutionResult result = useCaseWithInferenceRepo.runPipelineInference(new PipelineInferenceCommand(
                 pipeId,
                 "investigador_01",
                 List.of("IFNA1", "IRF7", "IRF3"),
                 List.of("IRF3"),
                 false,
                 5
-        );
+        ));
 
         assertNotNull(result);
         assertEquals(pipeId, result.getPipelineId());
@@ -380,14 +386,14 @@ class InferPathwaysUseCaseDynamicTest {
         when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), eq("RESTRICTED"), any()))
                 .thenReturn(events);
 
-        DynamicExecutionResult result = useCase.runPipelineInference(
+        DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
                 pipeId,
                 "user1",
                 List.of(),
                 List.of(),
                 false,
                 5
-        );
+        ));
 
         assertNotNull(result);
         verify(knowledgeBaseRepository).findEventsByPipelineIdAndRestriction(eq(pipeId), eq("RESTRICTED"), any());

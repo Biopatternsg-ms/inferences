@@ -15,21 +15,15 @@
  */
 package com.biopatternsg.application.services;
 
-import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
+import com.biopatternsg.domain.model.PathwayGroupingRequest;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * Application service for consolidating raw biological pathways into grouped pathway models.
  */
 public interface PathwayGroupingService {
 
-    List<GroupedPathway> buildGroupedPathways(
-            String pipelineId,
-            String user,
-            List<BiologicalPathway> pathways,
-            Map<String, String> roleOverrides,
-            Map<String, List<String>> eventPubmedMap);
+    List<GroupedPathway> buildGroupedPathways(PathwayGroupingRequest request);
 }

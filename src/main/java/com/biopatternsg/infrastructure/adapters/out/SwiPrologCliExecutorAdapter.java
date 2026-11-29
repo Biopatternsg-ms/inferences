@@ -16,8 +16,11 @@
 package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.BiologicalPathway;
+import com.biopatternsg.domain.model.ExplorationContext;
+import com.biopatternsg.domain.model.FullPathwayContext;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayObject;
+import com.biopatternsg.domain.model.PrologQueryRequest;
 import com.biopatternsg.domain.port.out.PrologInferencePort;
 import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -60,33 +63,37 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
     @Override
     public List<PathwayEvent> findStartEvents(String pathwaysObjectsPath, String kBasePath, String rulesPath) {
         String goal = "forall(inicio(A,E,B), format('EVENT:~w,~w,~w~n', [A,E,B]))";
-        return executeQuery(pathwaysObjectsPath, kBasePath, rulesPath, goal);
+        return executeQuery(new PrologQueryRequest(pathwaysObjectsPath, kBasePath, rulesPath, goal));
     }
 
     @Override
-    public List<PathwayEvent> findEndEvents(String pathwaysObjectsPath, String kBasePath, String rulesPath, String endObject) {
+    public List<PathwayEvent> findEndEvents(PrologQueryRequest request) {
+        String endObject = request.targetObject();
         String goal;
         if (endObject != null && !endObject.trim().isEmpty()) {
-            goal = String.format("forall(final(A,E,'%s'), format('EVENT:~w,~w,%s~n', [A,E]))", 
+            goal = String.format("forall(final(A,E,'%s'), format('EVENT:~w,~w,%s~n', [A,E]))",
                     escapePrologAtom(endObject), escapePrologAtom(endObject));
         } else {
             goal = "forall(final(A,E,B), format('EVENT:~w,~w,~w~n', [A,E,B]))";
         }
-        return executeQuery(pathwaysObjectsPath, kBasePath, rulesPath, goal);
+        return executeQuery(new PrologQueryRequest(
+                request.pathwaysObjectsPath(), request.kBasePath(), request.rulesPath(), goal));
     }
 
     @Override
-    public List<PathwayEvent> findMiddleEvents(String pathwaysObjectsPath, String kBasePath, String rulesPath, String currentObject) {
+    public List<PathwayEvent> findMiddleEvents(PrologQueryRequest request) {
+        String currentObject = request.targetObject();
         String goal = String.format("forall(intermedios('%s',E,B), format('EVENT:%s,~w,~w~n', [E,B]))",
                 escapePrologAtom(currentObject), escapePrologAtom(currentObject));
-        return executeQuery(pathwaysObjectsPath, kBasePath, rulesPath, goal);
+        return executeQuery(new PrologQueryRequest(
+                request.pathwaysObjectsPath(), request.kBasePath(), request.rulesPath(), goal));
     }
 
     @Override
     public List<BiologicalPathway> inferPathways(String pathwaysObjectsPath, String kBasePath, String rulesPath) {
         log.info("Starting pathway inference using SWI-Prolog CLI adapter");
         List<PathwayEvent> startEvents = findStartEvents(pathwaysObjectsPath, kBasePath, rulesPath);
-        List<PathwayEvent> endEvents = findEndEvents(pathwaysObjectsPath, kBasePath, rulesPath, null);
+        List<PathwayEvent> endEvents = findEndEvents(new PrologQueryRequest(pathwaysObjectsPath, kBasePath, rulesPath, null));
 
         log.info("Found {} start events and {} end events", startEvents.size(), endEvents.size());
         if (startEvents.isEmpty() || endEvents.isEmpty()) {
@@ -98,35 +105,25 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
                 .map(PathwayEvent::getObject)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
+        ExplorationContext ctx = new ExplorationContext(
+                startEvents, endEvents, pathways, pathwaysObjectsPath, kBasePath, rulesPath, 5);
         for (String targetObj : initialTargets) {
-            explorePathway(targetObj, startEvents, endEvents, new ArrayList<>(), pathways, 
-                    pathwaysObjectsPath, kBasePath, rulesPath, 0, 5);
+            explorePathway(ctx, targetObj, new ArrayList<>());
         }
 
         log.info("Inference completed. Total pathways discovered: {}", pathways.size());
         return pathways;
     }
 
-    private void explorePathway(
-            String currentObj,
-            List<PathwayEvent> startEvents,
-            List<PathwayEvent> endEvents,
-            List<PathwayEvent> currentPath,
-            List<BiologicalPathway> results,
-            String pathwaysObjectsPath,
-            String kBasePath,
-            String rulesPath,
-            int depth,
-            int maxDepth) {
-
-        if (depth > maxDepth) {
+    private void explorePathway(ExplorationContext ctx, String currentObj, List<PathwayEvent> currentPath) {
+        if (currentPath.size() > ctx.maxDepth()) {
             return;
         }
 
-        List<PathwayEvent> middleEvents = findMiddleEvents(pathwaysObjectsPath, kBasePath, rulesPath, currentObj);
+        List<PathwayEvent> middleEvents = findMiddleEvents(new PrologQueryRequest(
+                ctx.pathwaysObjectsPath(), ctx.kBasePath(), ctx.rulesPath(), currentObj));
 
         for (PathwayEvent nextEvent : middleEvents) {
-            // Prevenir ciclos en la ruta
             boolean cycle = currentPath.stream().anyMatch(e -> e.getSubject().equals(nextEvent.getObject()));
             if (cycle) {
                 continue;
@@ -135,38 +132,30 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
             List<PathwayEvent> updatedPath = new ArrayList<>(currentPath);
             updatedPath.add(nextEvent);
 
-            // Verificar si el destino conecta con un evento final
-            boolean connectsToEnd = endEvents.stream()
+            boolean connectsToEnd = ctx.endEvents().stream()
                     .anyMatch(end -> end.getSubject().equals(nextEvent.getObject()));
 
             if (connectsToEnd) {
-                // Registrar las combinaciones completas de inicio + intermedias + fin
-                registerFullPathway(updatedPath, startEvents, endEvents, results);
+                registerFullPathway(new FullPathwayContext(updatedPath, ctx.startEvents(), ctx.endEvents(), ctx.results()));
             } else {
-                explorePathway(nextEvent.getObject(), startEvents, endEvents, updatedPath, results,
-                        pathwaysObjectsPath, kBasePath, rulesPath, depth + 1, maxDepth);
+                explorePathway(ctx, nextEvent.getObject(), updatedPath);
             }
         }
     }
 
-    private void registerFullPathway(
-            List<PathwayEvent> middleChain,
-            List<PathwayEvent> startEvents,
-            List<PathwayEvent> endEvents,
-            List<BiologicalPathway> results) {
-
-        if (middleChain.isEmpty()) {
+    private void registerFullPathway(FullPathwayContext ctx) {
+        if (ctx.middleChain().isEmpty()) {
             return;
         }
 
-        String firstMiddleSubject = middleChain.get(0).getSubject();
-        String lastMiddleObject = middleChain.get(middleChain.size() - 1).getObject();
+        String firstMiddleSubject = ctx.middleChain().get(0).getSubject();
+        String lastMiddleObject = ctx.middleChain().get(ctx.middleChain().size() - 1).getObject();
 
-        List<PathwayEvent> matchingStarts = startEvents.stream()
+        List<PathwayEvent> matchingStarts = ctx.startEvents().stream()
                 .filter(s -> s.getObject().equals(firstMiddleSubject))
                 .toList();
 
-        List<PathwayEvent> matchingEnds = endEvents.stream()
+        List<PathwayEvent> matchingEnds = ctx.endEvents().stream()
                 .filter(e -> e.getSubject().equals(lastMiddleObject))
                 .toList();
 
@@ -175,7 +164,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
                 List<PathwayEvent> fullEvents = new ArrayList<>();
                 fullEvents.add(new PathwayEvent(start.getFirst(), start.getRelation(), start.getSecond(), 1));
                 int pos = 2;
-                for (PathwayEvent m : middleChain) {
+                for (PathwayEvent m : ctx.middleChain()) {
                     fullEvents.add(new PathwayEvent(m.getFirst(), m.getRelation(), m.getSecond(), pos++));
                 }
                 fullEvents.add(new PathwayEvent(end.getFirst(), end.getRelation(), end.getSecond(), pos));
@@ -192,7 +181,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
                         .map(PathwayEvent::toRawEvent)
                         .collect(Collectors.joining(";"));
 
-                results.add(BiologicalPathway.builder()
+                ctx.results().add(BiologicalPathway.builder()
                         .rawPattern(pattern)
                         .length(fullEvents.size())
                         .startObject(start.getFirst())
@@ -204,7 +193,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
         }
     }
 
-    public List<PathwayEvent> executeQuery(String pathwaysObjectsPath, String kBasePath, String rulesPath, String goal) {
+    public List<PathwayEvent> executeQuery(PrologQueryRequest request) {
         try {
             boolean acquired = concurrencyLimiter.tryAcquire(defaultTimeout.toMillis(), TimeUnit.MILLISECONDS);
             if (!acquired) {
@@ -212,7 +201,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
             }
 
             try {
-                return runProcess(pathwaysObjectsPath, kBasePath, rulesPath, goal);
+                return runProcess(request);
             } finally {
                 concurrencyLimiter.release();
             }
@@ -226,15 +215,16 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
         }
     }
 
-    private List<PathwayEvent> runProcess(String pathwaysObjectsPath, String kBasePath, String rulesPath, String goal) 
+    private List<PathwayEvent> runProcess(PrologQueryRequest request)
             throws Exception {
 
         boolean isWindows = System.getProperty("os.name", "").toLowerCase().contains("win");
         boolean useWsl = isWindows && "swipl".equalsIgnoreCase(configuredBinary);
 
-        String objP = normalizePath(pathwaysObjectsPath, useWsl);
-        String kbP = normalizePath(kBasePath, useWsl);
-        String rulesP = normalizePath(rulesPath, useWsl);
+        String objP = normalizePath(request.pathwaysObjectsPath(), useWsl);
+        String kbP = normalizePath(request.kBasePath(), useWsl);
+        String rulesP = normalizePath(request.rulesPath(), useWsl);
+        String goal = request.targetObject();
 
         // Crear script efímero runner para evitar problemas de escape de comillas y caracteres en bash/wsl
         Path tempDir = Paths.get("target").toAbsolutePath();
