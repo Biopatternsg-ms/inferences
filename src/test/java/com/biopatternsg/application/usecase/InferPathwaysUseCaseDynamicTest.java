@@ -26,9 +26,10 @@ import java.util.Map;
 import java.util.Optional;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayGraph;
-import com.biopatternsg.domain.port.out.PrologInferencePort;
+import com.biopatternsg.domain.port.out.PrologExecutionPort;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
+import com.biopatternsg.infrastructure.adapters.out.PrologExecutionAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,8 +52,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class InferPathwaysUseCaseDynamicTest {
 
-    @Mock
-    private PrologInferencePort prologInferencePort;
+    private PrologExecutionPort prologExecutionPort;
 
     @Mock
     private PathwayRepository pathwayRepository;
@@ -63,23 +63,24 @@ class InferPathwaysUseCaseDynamicTest {
     @Mock
     private InferenceRepository inferenceRepository;
 
-    private InferPathwaysUseCase useCase;
+    private RunPipelineInferenceUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new InferPathwaysUseCase(prologInferencePort, pathwayRepository, knowledgeBaseRepository, inferenceRepository, "output", 4, 30);
+        prologExecutionPort = new PrologExecutionAdapter("output", 4, 30);
+        useCase = new RunPipelineInferenceUseCase(prologExecutionPort, pathwayRepository, knowledgeBaseRepository, inferenceRepository, 200_000, 180);
     }
 
     @Test
     @DisplayName("Should test role resolution hierarchy: enzyme > ligand > receptor > transcription_factor > protein")
     void shouldResolvePrimaryRoleHierarchy() {
-        assertEquals("enzyme", InferPathwaysUseCase.resolvePrimaryRole(List.of("protein", "enzyme", "ligand")));
-        assertEquals("ligand", InferPathwaysUseCase.resolvePrimaryRole(List.of("protein", "ligand", "receptor")));
-        assertEquals("receptor", InferPathwaysUseCase.resolvePrimaryRole(List.of("protein", "receptor")));
-        assertEquals("transcription_factor", InferPathwaysUseCase.resolvePrimaryRole(List.of("protein", "tf")));
-        assertEquals("protein", InferPathwaysUseCase.resolvePrimaryRole(List.of("protein")));
-        assertEquals("protein", InferPathwaysUseCase.resolvePrimaryRole(List.of()));
-        assertEquals("protein", InferPathwaysUseCase.resolvePrimaryRole(null));
+        assertEquals("enzyme", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "enzyme", "ligand")));
+        assertEquals("ligand", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "ligand", "receptor")));
+        assertEquals("receptor", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "receptor")));
+        assertEquals("transcription_factor", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "tf")));
+        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein")));
+        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of()));
+        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(null));
     }
 
     @Test
@@ -92,7 +93,7 @@ class InferPathwaysUseCaseDynamicTest {
                 new PathwayEvent("TLR4", "complex", "MYD88")
         );
 
-        List<PathwayEvent> summarized = InferPathwaysUseCase.summarizeKnowledgeBase(rawEvents);
+        List<PathwayEvent> summarized = RunPipelineInferenceUseCase.summarizeKnowledgeBase(rawEvents);
 
         // TLR4 -> stimulate -> IRF3 and TLR4 -> activate -> IRF3 both map to positive_correlation, so deduplicated to 1
         assertEquals(3, summarized.size());
@@ -168,9 +169,9 @@ class InferPathwaysUseCaseDynamicTest {
     @Test
     @DisplayName("Should respect maxPathwaysLimit when running with many objects and no closing objects")
     void shouldRespectMaxPathwaysLimitWithoutClosingObjects() {
-        InferPathwaysUseCase cappedUseCase = new InferPathwaysUseCase(
-                prologInferencePort, pathwayRepository, knowledgeBaseRepository, inferenceRepository,
-                "output", 4, 30, 5, 60);
+        RunPipelineInferenceUseCase cappedUseCase = new RunPipelineInferenceUseCase(
+                prologExecutionPort, pathwayRepository, knowledgeBaseRepository, inferenceRepository,
+                5, 60);
 
         List<KbObject> objects = new ArrayList<>();
         List<PathwayEvent> events = new ArrayList<>();
@@ -288,10 +289,11 @@ class InferPathwaysUseCaseDynamicTest {
         when(pathwayRepository.findGraphByPipelineId("test-pipe")).thenReturn(java.util.Optional.of(graph));
         when(pathwayRepository.findGraphByPipelineId("unknown")).thenReturn(java.util.Optional.empty());
 
-        assertTrue(useCase.getPathwayGraph("test-pipe").isPresent());
-        assertEquals("test-pipe", useCase.getPathwayGraph("test-pipe").get().getPipelineId());
-        assertTrue(useCase.getPathwayGraph("unknown").isEmpty());
-        assertTrue(useCase.getPathwayGraph("").isEmpty());
+        GetPathwayGraphUseCase graphUseCase = new GetPathwayGraphUseCase(pathwayRepository, inferenceRepository);
+        assertTrue(graphUseCase.getPathwayGraph("test-pipe").isPresent());
+        assertEquals("test-pipe", graphUseCase.getPathwayGraph("test-pipe").get().getPipelineId());
+        assertTrue(graphUseCase.getPathwayGraph("unknown").isEmpty());
+        assertTrue(graphUseCase.getPathwayGraph("").isEmpty());
     }
 
     @Test
@@ -303,27 +305,28 @@ class InferPathwaysUseCaseDynamicTest {
         when(pathwayRepository.countByPipelineId("test-pipe")).thenReturn(42L);
         when(pathwayRepository.deleteByPipelineId("test-pipe")).thenReturn(42L);
 
-        List<BiologicalPathway> res = useCase.getPathways("test-pipe", "IFNA1", "IRF3", null, 0, 10);
+        GetPathwaysUseCase getPathwaysUseCase = new GetPathwaysUseCase(pathwayRepository, inferenceRepository);
+        DeletePathwaysUseCase deletePathwaysUseCase = new DeletePathwaysUseCase(pathwayRepository);
+        List<BiologicalPathway> res = getPathwaysUseCase.getPathways("test-pipe", "IFNA1", "IRF3", null, 0, 10);
         assertEquals(1, res.size());
-        assertEquals(42L, useCase.countPathways("test-pipe"));
-        assertEquals(42L, useCase.deletePathways("test-pipe"));
+        assertEquals(42L, getPathwaysUseCase.countPathways("test-pipe"));
+        assertEquals(42L, deletePathwaysUseCase.deletePathways("test-pipe"));
 
-        assertEquals(0, useCase.getPathways("", null, null, null, 0, 10).size());
-        assertEquals(0L, useCase.countPathways(""));
-        assertEquals(0L, useCase.deletePathways(""));
+        assertEquals(0, getPathwaysUseCase.getPathways("", null, null, null, 0, 10).size());
+        assertEquals(0L, getPathwaysUseCase.countPathways(""));
+        assertEquals(0L, deletePathwaysUseCase.deletePathways(""));
     }
 
     @Test
     @DisplayName("Should run pipeline inference loading objects with roles from inferences collection")
     void shouldRunPipelineInferenceLoadingObjectsFromInferencesCollection() {
-        InferPathwaysUseCase useCaseWithInferenceRepo = new InferPathwaysUseCase(
-                prologInferencePort,
+        RunPipelineInferenceUseCase useCaseWithInferenceRepo = new RunPipelineInferenceUseCase(
+                prologExecutionPort,
                 pathwayRepository,
                 knowledgeBaseRepository,
                 inferenceRepository,
-                "output",
-                4,
-                30
+                200_000,
+                180
         );
 
         String pipeId = "prod-pipe-inferences-roles";
@@ -426,16 +429,16 @@ class InferPathwaysUseCaseDynamicTest {
     @Test
     @DisplayName("Should build Prolog role disjunctions for start rules")
     void shouldBuildStartRoleDisjunctionsCorrectly() {
-        assertEquals("ligand(A)", InferPathwaysUseCase.buildStartRoleDisjunction(null, "A", "ligand"));
-        assertEquals("protein(B)", InferPathwaysUseCase.buildStartRoleDisjunction(List.of(), "B", "protein"));
-        assertEquals("ligand(A)", InferPathwaysUseCase.buildStartRoleDisjunction(List.of("LIGAND"), "A", "ligand"));
+        assertEquals("ligand(A)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(null, "A", "ligand"));
+        assertEquals("protein(B)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of(), "B", "protein"));
+        assertEquals("ligand(A)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("LIGAND"), "A", "ligand"));
         assertEquals(
                 "(ligand(A) ; protein(A) ; transcription_factor(A))",
-                InferPathwaysUseCase.buildStartRoleDisjunction(List.of("LIGAND", "PROTEIN", "TRANSCRIPTION_FACTOR"), "A", "ligand")
+                RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("LIGAND", "PROTEIN", "TRANSCRIPTION_FACTOR"), "A", "ligand")
         );
         assertEquals(
                 "(receptor(B) ; enzyme(B))",
-                InferPathwaysUseCase.buildStartRoleDisjunction(List.of("Receptor", "Enzyme", "RECEPTOR"), "B", "protein")
+                RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("Receptor", "Enzyme", "RECEPTOR"), "B", "protein")
         );
     }
 

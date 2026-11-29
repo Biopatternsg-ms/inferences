@@ -21,7 +21,7 @@ import com.biopatternsg.domain.model.GraphEdge;
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
-import com.biopatternsg.domain.port.in.InferPathways;
+import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +49,7 @@ class SaveClosingObjectsUseCaseTest {
     private ConfigAndControlRepository configAndControlRepository;
 
     @Mock
-    private InferPathways inferPathways;
+    private RunPipelineInference inferPathways;
 
     private SaveClosingObjectsUseCase useCase;
 

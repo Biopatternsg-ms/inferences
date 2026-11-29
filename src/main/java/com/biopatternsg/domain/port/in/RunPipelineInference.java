@@ -15,20 +15,18 @@
  */
 package com.biopatternsg.domain.port.in;
 
-import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
-import com.biopatternsg.domain.model.GroupedPathwaysPage;
-import com.biopatternsg.domain.model.PathwayGraph;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
-public interface InferPathways {
-    List<BiologicalPathway> execute(String pathwaysObjectsPath, String kBasePath, String rulesPath);
-    Map<String, Object> generateFromFiles();
+/**
+ * Inbound port for executing dynamic and production pipeline pathway inference.
+ */
+public interface RunPipelineInference {
+
     DynamicExecutionResult runDynamicInference(DynamicInferenceInput input);
+
     DynamicExecutionResult runPipelineInference(
             String pipelineId,
             String user,
@@ -36,20 +34,4 @@ public interface InferPathways {
             List<String> closingObjects,
             boolean summarizeKb,
             Integer maxDepth);
-    Optional<PathwayGraph> getPathwayGraph(String pipelineId);
-    List<BiologicalPathway> getPathways(String pipelineId, String startObject, String endObject, String containsObject, int page, int size);
-    GroupedPathwaysPage getGroupedPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            Integer length,
-            String search,
-            Boolean favorite,
-            int page,
-            int size);
-    boolean setGroupedPathwayFavorite(String pipelineId, String groupId, boolean favorite);
-    long countPathways(String pipelineId);
-    long deletePathways(String pipelineId);
-    Map<String, List<String>> getPubmedMap(String pipelineId);
 }

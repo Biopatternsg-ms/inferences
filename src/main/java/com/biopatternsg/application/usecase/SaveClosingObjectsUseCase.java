@@ -17,7 +17,7 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.Inference;
-import com.biopatternsg.domain.port.in.InferPathways;
+import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
@@ -46,7 +46,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
 
     private final InferenceRepository inferenceRepository;
     private final ConfigAndControlRepository configAndControlRepository;
-    private final InferPathways inferPathways;
+    private final RunPipelineInference runPipelineInference;
 
     @Override
     public DynamicExecutionResult execute(
@@ -147,7 +147,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
         // 4. Ejecutar la inferencia de vías en RAM (capturando Throwable para incluir OutOfMemoryError/Error)
         DynamicExecutionResult result;
         try {
-            result = inferPathways.runPipelineInference(
+            result = runPipelineInference.runPipelineInference(
                     pipelineId,
                     userId,
                     null,
