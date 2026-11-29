@@ -106,8 +106,8 @@ public class InferenceController {
         log.info("Received request to find roles for pipeline: {} with {} aligned objects",
                 requestDTO.getPipelineId(), objectsCount);
         CompletableFuture.runAsync(() -> {
+            findRoles.execute(requestDTO.getPipelineId(), requestDTO.getAlignedObjects(), userId);
             try {
-                findRoles.execute(requestDTO.getPipelineId(), requestDTO.getAlignedObjects(), userId);
             } catch (Throwable t) {
                 log.error("Error executing findRoles asynchronously for pipeline: {}", requestDTO.getPipelineId(), t);
             }
