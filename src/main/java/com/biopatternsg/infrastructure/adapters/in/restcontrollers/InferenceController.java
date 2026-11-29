@@ -20,13 +20,19 @@ import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.port.in.DeletePathways;
 import com.biopatternsg.domain.port.in.FindRoles;
+import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
 import com.biopatternsg.domain.port.in.GetBiologicalObjects;
-import com.biopatternsg.domain.port.in.InferPathways;
+import com.biopatternsg.domain.port.in.GetGroupedPathways;
+import com.biopatternsg.domain.port.in.GetPathwayGraph;
+import com.biopatternsg.domain.port.in.GetPathways;
 import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.domain.port.in.InferenceUseCase;
 import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
+import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
+import com.biopatternsg.domain.port.in.SetGroupedPathwayFavorite;
 import com.biopatternsg.domain.port.in.UpdateBiologicalObjects;
 import com.biopatternsg.infrastructure.dtos.BiologicalObjectDTO;
 import com.biopatternsg.infrastructure.dtos.FindRolesRequestDTO;
@@ -83,7 +89,13 @@ import java.util.concurrent.CompletableFuture;
 public class InferenceController {
 
     private final InferenceUseCase inferenceUseCase;
-    private final InferPathways inferPathways;
+    private final RunPipelineInference runPipelineInference;
+    private final GeneratePathwaysFromFiles generatePathwaysFromFiles;
+    private final GetPathways getPathways;
+    private final GetGroupedPathways getGroupedPathways;
+    private final SetGroupedPathwayFavorite setGroupedPathwayFavorite;
+    private final GetPathwayGraph getPathwayGraph;
+    private final DeletePathways deletePathways;
     private final FindRoles findRoles;
     private final GetBiologicalObjects getBiologicalObjects;
     private final UpdateBiologicalObjects updateBiologicalObjects;
@@ -142,7 +154,7 @@ public class InferenceController {
     @APIResponse(responseCode = "200", description = "Generation statistics and output file path")
     public Response generatePathwaysFromFiles() {
         log.info("Received request to generate biological pathways from physical files");
-        Map<String, Object> result = inferPathways.generateFromFiles();
+        Map<String, Object> result = generatePathwaysFromFiles.generateFromFiles();
         return Response.ok(result).build();
     }
 
@@ -178,7 +190,7 @@ public class InferenceController {
         }
 
         try {
-            DynamicExecutionResult result = inferPathways.runPipelineInference(
+            DynamicExecutionResult result = runPipelineInference.runPipelineInference(
                     request.getPipelineId(),
                     effectiveUser,
                     request.getRestrictedObjects(),
@@ -223,7 +235,7 @@ public class InferenceController {
     })
     public Response getPathwayGraphByPipelineId(@PathParam("pipelineId") String pipelineId) {
         log.info("Fetching pathway graph from pathway_graphs for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
-        return inferPathways.getPathwayGraph(pipelineId)
+        return getPathwayGraph.getPathwayGraph(pipelineId)
                 .map(PathwayGraphMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND)
@@ -268,7 +280,7 @@ public class InferenceController {
                 LogSanitizer.sanitize(search), LogSanitizer.sanitize(favorite),
                 LogSanitizer.sanitize(startObject), LogSanitizer.sanitize(endObject), LogSanitizer.sanitize(containsObject));
 
-        GroupedPathwaysPage pageModel = inferPathways.getGroupedPathways(
+        GroupedPathwaysPage pageModel = getGroupedPathways.getGroupedPathways(
                 pipelineId, startObject, endObject, containsObject, length, search, favorite, page, size);
 
         boolean hasNoDataAtAll = pageModel == null || (
@@ -311,7 +323,7 @@ public class InferenceController {
             @QueryParam("favorite") @DefaultValue("true") boolean favorite) {
         log.info("Setting favorite={} for pipelineId: {}, groupId: {}",
                 favorite, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(groupId));
-        boolean updated = inferPathways.setGroupedPathwayFavorite(pipelineId, groupId, favorite);
+        boolean updated = setGroupedPathwayFavorite.setGroupedPathwayFavorite(pipelineId, groupId, favorite);
         if (!updated) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("status", "NOT_FOUND", "message", "Grouped pathway not found for pipelineId: " + pipelineId + " and groupId: " + groupId))
@@ -341,8 +353,8 @@ public class InferenceController {
                 LogSanitizer.sanitize(pipelineId), page, size,
                 LogSanitizer.sanitize(startObject), LogSanitizer.sanitize(endObject), LogSanitizer.sanitize(containsObject));
 
-        long total = inferPathways.countPathways(pipelineId);
-        List<BiologicalPathway> pathways = inferPathways.getPathways(pipelineId, startObject, endObject, containsObject, page, size);
+        long total = getPathways.countPathways(pipelineId);
+        List<BiologicalPathway> pathways = getPathways.getPathways(pipelineId, startObject, endObject, containsObject, page, size);
 
         return Response.ok(pathways)
                 .header("X-Total-Count", total)
@@ -361,7 +373,7 @@ public class InferenceController {
     })
     public Response deletePathways(@PathParam("pipelineId") String pipelineId) {
         log.info("Deleting pathways and graph for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
-        long deletedCount = inferPathways.deletePathways(pipelineId);
+        long deletedCount = deletePathways.deletePathways(pipelineId);
         return Response.ok(Map.of(
                 "status", "SUCCESS",
                 "pipelineId", pipelineId,
