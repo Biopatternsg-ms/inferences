@@ -34,6 +34,7 @@ import com.biopatternsg.domain.port.out.PrologInferencePort;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -147,7 +148,7 @@ public class InferPathwaysUseCase implements InferPathways {
     @Override
     public List<BiologicalPathway> execute(String pathwaysObjectsPath, String kBasePath, String rulesPath) {
         log.info("Executing InferPathwaysUseCase with inputs: objects='{}', kBase='{}', rules='{}'",
-                pathwaysObjectsPath, kBasePath, rulesPath);
+                LogSanitizer.sanitize(pathwaysObjectsPath), LogSanitizer.sanitize(kBasePath), LogSanitizer.sanitize(rulesPath));
         return prologInferencePort.inferPathways(pathwaysObjectsPath, kBasePath, rulesPath);
     }
 
@@ -314,7 +315,7 @@ public class InferPathwaysUseCase implements InferPathways {
             result.put("sampleGeneratedPathways", uniquePathways.subList(0, Math.min(5, uniquePathways.size())));
 
             log.info("Pathway generation from files completed in {} ms with {} unique pathways (saved to {})",
-                    durationMs, uniquePathways.size(), outFile);
+                    durationMs, uniquePathways.size(), LogSanitizer.sanitize(outFile));
 
             return result;
 
@@ -790,7 +791,7 @@ run :-
         commandList.add(executable);
         commandList.addAll(Arrays.asList(args));
 
-        log.debug("Executing CLI process: {}", commandList);
+        log.debug("Executing CLI process: {}", LogSanitizer.sanitize(commandList));
         ProcessBuilder pb = new ProcessBuilder(commandList);
         pb.redirectErrorStream(true);
         Process p = pb.start();
@@ -800,7 +801,7 @@ run :-
             String line;
             while ((line = reader.readLine()) != null) {
                 outputLines.add(line);
-                log.debug("[CLI] {}", line);
+                log.debug("[CLI] {}", LogSanitizer.sanitize(line));
             }
         }
         boolean completed = p.waitFor(timeoutSeconds, TimeUnit.SECONDS);
@@ -810,7 +811,7 @@ run :-
         }
         if (p.exitValue() != 0) {
             String err = String.join("\n", outputLines);
-            log.error("CLI process failed with exit code {}: {}", p.exitValue(), err);
+            log.error("CLI process failed with exit code {}: {}", p.exitValue(), LogSanitizer.sanitize(err));
             throw new IllegalStateException("CLI error (exit code " + p.exitValue() + "): " + err);
         }
     }
@@ -996,7 +997,7 @@ run :-
             Files.writeString(kbFile, kbPl.toString());
 
             log.info("[STEP 2/7 - PROLOG GEN] [pipelineId={}] Generated Prolog files in '{}': objects={} (roleFacts={}), restrictedObjects={}, closingObjects={}, sourceEvents={} -> effectiveEvents={} (summarizeKb={})",
-                    pipelineId, ramDir, allObjectNames.size(), roleFactsCount, uniqueRestricted.size(),
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(ramDir), allObjectNames.size(), roleFactsCount, uniqueRestricted.size(),
                     uniqueClosing.size(), sourceEvents.size(), seenEvents.size(), input.isSummarizeKb());
 
             // 6. Generar dump_runner.pl con indexación O(1) sobre event/3
@@ -1106,11 +1107,11 @@ run :-
             Files.writeString(runnerFile, runnerContent);
 
             // 7. Ejecutar SWI-Prolog en el directorio RAM
-            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] Launching swipl process...", pipelineId);
+            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] Launching swipl process...", LogSanitizer.sanitize(pipelineId));
             long prologStart = System.currentTimeMillis();
             runProcess("swipl", "-q", "-s", normalizePath(runnerFile.toString()));
             long prologElapsed = System.currentTimeMillis() - prologStart;
-            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] swipl completed in {} ms", pipelineId, prologElapsed);
+            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] swipl completed in {} ms", LogSanitizer.sanitize(pipelineId), prologElapsed);
 
             // 8. Cargar e indexar eventos biológicos en estructuras O(1)
             List<String> listaInicio = loadEventsJson(ramDir, "inicios.json");
@@ -1163,7 +1164,7 @@ run :-
             }
 
             log.info("[STEP 4/7 - EVENTS EXTRACTED] [pipelineId={}] inicios={}, finales={}, intermedios={}, eventoEspecial={}, finalEspecial={} | linkObjects={}, ftSources={}, closingTargets={}",
-                    pipelineId, listaInicio.size(), listaFin.size(), intermediosAll.size(),
+                    LogSanitizer.sanitize(pipelineId), listaInicio.size(), listaFin.size(), intermediosAll.size(),
                     eventoEspecialAll.size(), finalEspecialAll.size(),
                     objEnlace.size(), ftSet.size(), objCierre.size());
 
@@ -1220,14 +1221,14 @@ run :-
             }
             long shortElapsed = System.currentTimeMillis() - shortStart;
             log.info("[STEP 5/7 - SHORT PATTERNS] [pipelineId={}] Generated {} unique short pathways (2-3 events) in {} ms",
-                    pipelineId, uniquePathways.size(), shortElapsed);
+                    LogSanitizer.sanitize(pipelineId), uniquePathways.size(), shortElapsed);
 
             // 10. Patrones multietapa con eventos intermedios (DFS optimizado con logs de progreso)
             long dfsStart = System.currentTimeMillis();
             long lastLogTime = dfsStart;
             AtomicLong dfsVisitedNodes = new AtomicLong(0L);
             log.info("[STEP 6/7 - DFS MULTI-STEP] [pipelineId={}] Starting multi-step DFS across {} link objects (effectiveMaxDepth={}, maxPathwaysLimit={}, timeout={}s)",
-                    pipelineId, objEnlace.size(), effectiveMaxDepth, maxPathwaysLimit, executionTimeoutSeconds);
+                    LogSanitizer.sanitize(pipelineId), objEnlace.size(), effectiveMaxDepth, maxPathwaysLimit, executionTimeoutSeconds);
 
             for (int idx = 0; idx < objEnlace.size(); idx++) {
                 if (limitReached.get() || System.currentTimeMillis() > deadlineMs) {
@@ -1259,14 +1260,14 @@ run :-
                     lastLogTime = now;
                     int pct = objEnlace.isEmpty() ? 100 : (int) ((idx + 1) * 100L / objEnlace.size());
                     log.info("[STEP 6/7 - DFS PROGRESS] [pipelineId={}] Link object {}/{} ({}%) | uniquePathways={} | dfsNodesVisited={} | elapsed={} ms",
-                            pipelineId, idx + 1, objEnlace.size(), pct, uniquePathways.size(),
+                            LogSanitizer.sanitize(pipelineId), idx + 1, objEnlace.size(), pct, uniquePathways.size(),
                             dfsVisitedNodes.get(), now - startTime);
                 }
             }
 
             if (limitReached.get()) {
                 log.warn("[STEP 6/7 - DFS LIMIT REACHED] [pipelineId={}] Search stopped safely at {} unique pathways (maxLimit={}, timeout={}s, elapsed={} ms)",
-                        pipelineId, uniquePathways.size(), maxPathwaysLimit, executionTimeoutSeconds,
+                        LogSanitizer.sanitize(pipelineId), uniquePathways.size(), maxPathwaysLimit, executionTimeoutSeconds,
                         System.currentTimeMillis() - startTime);
             }
 
@@ -1360,7 +1361,7 @@ run :-
                     .build();
 
             log.info("[STEP 7/7 - GRAPH BUILT] [pipelineId={}] Dynamic inference completed in {} ms: {} pathways, {} grouped pathways, {} nodes, {} edges",
-                    pipelineId, durationMs, domainPathways.size(), groupedPathways.size(), nodes.size(), edges.size());
+                    LogSanitizer.sanitize(pipelineId), durationMs, domainPathways.size(), groupedPathways.size(), nodes.size(), edges.size());
 
             return DynamicExecutionResult.builder()
                     .pipelineId(pipelineId)
@@ -1374,7 +1375,7 @@ run :-
 
         } catch (Throwable t) {
             log.error("[INFERENCE ERROR] [pipelineId={}] Failed executing dynamic inference in RAM-disk after {} ms: {}",
-                    pipelineId, System.currentTimeMillis() - startTime, t.getMessage(), t);
+                    LogSanitizer.sanitize(pipelineId), System.currentTimeMillis() - startTime, LogSanitizer.sanitize(t.getMessage()), t);
             if (t instanceof Error err) {
                 throw err;
             }
@@ -1459,16 +1460,17 @@ run :-
                 : List.of("protein");
 
         log.info("[STEP 1/7 - KB LOAD] [pipelineId={}] Starting production inference: user={}, restrictionLevel={}, objects={}, events={}, closingObjects={}, summarizeKb={}, maxDepth={}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
-                pipelineId, user, restrictionLevel, objects.size(), events.size(),
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(user), LogSanitizer.sanitize(restrictionLevel),
+                objects.size(), events.size(),
                 effectiveClosing.size(), effectiveSummarizeKb, effectiveMaxDepth,
-                effectiveStartFirstRoles, effectiveStartSecondRoles,
-                effectiveIntermediateFirstRoles, effectiveIntermediateSecondRoles,
-                effectiveEndFirstRoles, effectiveEndSecondRoles);
+                LogSanitizer.sanitize(effectiveStartFirstRoles), LogSanitizer.sanitize(effectiveStartSecondRoles),
+                LogSanitizer.sanitize(effectiveIntermediateFirstRoles), LogSanitizer.sanitize(effectiveIntermediateSecondRoles),
+                LogSanitizer.sanitize(effectiveEndFirstRoles), LogSanitizer.sanitize(effectiveEndSecondRoles));
 
         // 1. Borrar inmediatamente cualquier información de inferencia previa del pipeline (vías, grupos y grafo)
         long deletedPrevious = pathwayRepository.deleteByPipelineId(pipelineId);
         log.info("[STEP 1/7 - KB LOAD] [pipelineId={}] Cleared {} previous pathways before launching new inference",
-                pipelineId, deletedPrevious);
+                LogSanitizer.sanitize(pipelineId), deletedPrevious);
 
         DynamicInferenceInput input = DynamicInferenceInput.builder()
                 .pipelineId(pipelineId)
@@ -1491,28 +1493,28 @@ run :-
 
         if (result.getPathways() != null && !result.getPathways().isEmpty()) {
             log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] Persisting {} inferred pathways to MongoDB...",
-                    pipelineId, result.getPathways().size());
+                    LogSanitizer.sanitize(pipelineId), result.getPathways().size());
             pathwayRepository.savePathwaysBatch(result.getPathways());
         } else {
-            log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] 0 pathways generated; skipping batch insert", pipelineId);
+            log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] 0 pathways generated; skipping batch insert", LogSanitizer.sanitize(pipelineId));
         }
 
         if (result.getGroupedPathways() != null && !result.getGroupedPathways().isEmpty()) {
             log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] Persisting {} consolidated grouped pathways to MongoDB...",
-                    pipelineId, result.getGroupedPathways().size());
+                    LogSanitizer.sanitize(pipelineId), result.getGroupedPathways().size());
             pathwayRepository.saveGroupedPathwaysBatch(result.getGroupedPathways());
         } else {
-            log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] 0 grouped pathways generated; skipping grouped batch insert", pipelineId);
+            log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] 0 grouped pathways generated; skipping grouped batch insert", LogSanitizer.sanitize(pipelineId));
         }
 
         if (result.getGraph() != null) {
             log.info("[STEP 7/7 - MONGO PERSISTENCE] [pipelineId={}] Persisting pathway graph ({} nodes, {} edges) to MongoDB...",
-                    pipelineId, result.getGraph().getNodes().size(), result.getGraph().getEdges().size());
+                    LogSanitizer.sanitize(pipelineId), result.getGraph().getNodes().size(), result.getGraph().getEdges().size());
             pathwayRepository.savePathwayGraph(result.getGraph());
         }
 
         log.info("[INFERENCE COMPLETE] [pipelineId={}] Production pipeline inference finished successfully in {} ms (pathways={}, groups={})",
-                pipelineId, result.getExecutionTimeMs(), result.getGeneratedPathwaysCount(),
+                LogSanitizer.sanitize(pipelineId), result.getExecutionTimeMs(), result.getGeneratedPathwaysCount(),
                 result.getGroupedPathways() != null ? result.getGroupedPathways().size() : 0);
 
         return result;
@@ -2037,7 +2039,8 @@ run :-
             throw new IllegalArgumentException("No biological objects with roles found in inferences collection for pipelineId: " + pipelineId);
         }
 
-        log.info("Loaded {} biological objects with roles strictly from inferences collection for pipelineId: {}", rolesMap.size(), pipelineId);
+        log.info("Loaded {} biological objects with roles strictly from inferences collection for pipelineId: {}",
+                rolesMap.size(), LogSanitizer.sanitize(pipelineId));
         return rolesMap.entrySet().stream()
                 .filter(e -> e.getKey() != null && !e.getKey().isBlank())
                 .map(e -> KbObject.builder()
@@ -2058,7 +2061,7 @@ run :-
                 Files.deleteIfExists(p);
             }
         } catch (Exception e) {
-            log.warn("Could not cleanly delete directory {}: {}", dir, e.getMessage());
+            log.warn("Could not cleanly delete directory {}: {}", LogSanitizer.sanitize(dir), LogSanitizer.sanitize(e.getMessage()));
         }
     }
 }

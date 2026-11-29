@@ -21,6 +21,7 @@ import com.biopatternsg.domain.port.in.InferPathways;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,7 +57,8 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
             String userId
     ) {
         log.info("Executing SaveClosingObjects for pipelineId: {}, closingObjects count: {}, summarizeKb: {}, maxDepth: {}, userId: {}",
-                pipelineId, closingObjects != null ? closingObjects.size() : 0, summarizeKb, maxDepth, userId);
+                LogSanitizer.sanitize(pipelineId), closingObjects != null ? closingObjects.size() : 0,
+                LogSanitizer.sanitize(summarizeKb), LogSanitizer.sanitize(maxDepth), LogSanitizer.sanitize(userId));
 
         if (pipelineId == null || pipelineId.isBlank()) {
             throw new IllegalArgumentException("PipelineId must not be null or blank");
@@ -101,7 +103,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
 
             inferenceRepository.save(inference);
         } else {
-            log.warn("No inference document found for pipelineId: {} when saving closing objects", pipelineId);
+            log.warn("No inference document found for pipelineId: {} when saving closing objects", LogSanitizer.sanitize(pipelineId));
         }
 
         // 2. Notificar a config-and-control: SELECT_CLOSING_OBJECTS completado
@@ -121,7 +123,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
             );
         } catch (Exception e) {
             log.warn("Failed updating step {} in config-and-control for pipeline {}: {}",
-                    STEP_SELECT_CLOSING_OBJECTS, pipelineId, e.getMessage());
+                    STEP_SELECT_CLOSING_OBJECTS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
         }
 
         // 3. Notificar a config-and-control: INFER_PATHWAYS en progreso
@@ -139,7 +141,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
             );
         } catch (Exception e) {
             log.warn("Failed setting step {} to IN_PROGRESS in config-and-control for pipeline {}: {}",
-                    STEP_INFER_PATHWAYS, pipelineId, e.getMessage());
+                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
         }
 
         // 4. Ejecutar la inferencia de vías en RAM (capturando Throwable para incluir OutOfMemoryError/Error)
@@ -157,7 +159,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
             String errorType = t.getClass().getSimpleName();
             String errorMsg = t.getMessage() != null ? t.getMessage() : errorType;
             log.error("Fatal error ({}) executing pathway inference for pipelineId {}: {}",
-                    errorType, pipelineId, errorMsg, t);
+                    errorType, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(errorMsg), t);
             try {
                 configAndControlRepository.updateStep(
                         pipelineId,
@@ -170,7 +172,8 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
                         )
                 );
             } catch (Throwable ex) {
-                log.warn("Failed marking step {} as FAILED in config-and-control: {}", STEP_INFER_PATHWAYS, ex.getMessage());
+                log.warn("Failed marking step {} as FAILED in config-and-control: {}",
+                        STEP_INFER_PATHWAYS, LogSanitizer.sanitize(ex.getMessage()));
             }
             if (t instanceof RuntimeException re) {
                 throw re;
@@ -205,7 +208,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
             );
         } catch (Exception e) {
             log.warn("Failed setting step {} to COMPLETED in config-and-control for pipeline {}: {}",
-                    STEP_INFER_PATHWAYS, pipelineId, e.getMessage());
+                    STEP_INFER_PATHWAYS, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
         }
 
         return result;
@@ -213,7 +216,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
 
     @Override
     public List<String> getClosingObjects(String pipelineId) {
-        log.info("Fetching closing objects for pipelineId: {}", pipelineId);
+        log.info("Fetching closing objects for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         if (pipelineId == null || pipelineId.isBlank()) {
             return Collections.emptyList();
         }

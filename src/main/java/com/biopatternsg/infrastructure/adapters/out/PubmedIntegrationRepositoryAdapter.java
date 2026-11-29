@@ -17,6 +17,7 @@ package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.clients.PubmedIntegrationHttpClient;
 import com.biopatternsg.infrastructure.dtos.AlignedResultResponseDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
@@ -50,7 +51,8 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         try {
             List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByTerm(pipelineId, term);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No events found in pubmed-integration for pipelineId: {} and term: {}", pipelineId, term);
+                log.debug("No events found in pubmed-integration for pipelineId: {} and term: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(term));
                 return Collections.emptyList();
             }
 
@@ -68,14 +70,16 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Events not found (404) in pubmed-integration for pipelineId: {} and term: {}", pipelineId, term);
+                log.debug("Events not found (404) in pubmed-integration for pipelineId: {} and term: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(term));
             } else {
-                log.warn("Error calling pubmed-integration for pipelineId: {} and term: {}: {}", pipelineId, term, e.getMessage());
+                log.warn("Error calling pubmed-integration for pipelineId: {} and term: {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(term), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
             log.warn("Unexpected error fetching events from pubmed-integration for pipelineId: {} and term: {}: {}",
-                    pipelineId, term, e.getMessage());
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(term), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
     }
@@ -89,7 +93,7 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         try {
             List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByPipeline(pipelineId);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No events found in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("No events found in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
                 return Collections.emptyList();
             }
 
@@ -107,14 +111,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Events not found (404) in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("Events not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration for pipelineId: {}: {}", pipelineId, e.getMessage());
+                log.warn("Error calling pubmed-integration for pipelineId: {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
             log.warn("Unexpected error fetching events from pubmed-integration for pipelineId: {}: {}",
-                    pipelineId, e.getMessage());
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
     }
@@ -129,7 +134,8 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
             KbEventsByRestrictionRequestDTO request = new KbEventsByRestrictionRequestDTO(restrictionLevel, alignedObjects);
             List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByRestriction(pipelineId, request);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No restricted events found in pubmed-integration for pipelineId: {} and level: {}", pipelineId, restrictionLevel);
+                log.debug("No restricted events found in pubmed-integration for pipelineId: {} and level: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
                 return Collections.emptyList();
             }
 
@@ -147,14 +153,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Restricted events not found (404) in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("Restricted events not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration for pipelineId: {} by restriction: {}", pipelineId, e.getMessage());
+                log.warn("Error calling pubmed-integration for pipelineId: {} by restriction: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
             log.warn("Unexpected error fetching restricted events from pubmed-integration for pipelineId: {}: {}",
-                    pipelineId, e.getMessage());
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
     }
@@ -168,7 +175,7 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         try {
             List<com.biopatternsg.infrastructure.dtos.KbObjectDTO> dtos = pubmedIntegrationHttpClient.getAllKbObjects(pipelineId);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No kb_objects found in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("No kb_objects found in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
                 return Collections.emptyList();
             }
 
@@ -184,14 +191,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("KB objects not found (404) in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("KB objects not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration getAllKbObjects for pipelineId: {}: {}", pipelineId, e.getMessage());
+                log.warn("Error calling pubmed-integration getAllKbObjects for pipelineId: {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
             log.warn("Unexpected error fetching kb_objects from pubmed-integration for pipelineId: {}: {}",
-                    pipelineId, e.getMessage());
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
     }
@@ -204,9 +212,10 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         try {
             pubmedIntegrationHttpClient.updateKbObjectRoles(pipelineId, roles);
-            log.info("Updated roles in pubmed-integration for pipelineId: {}, count: {}", pipelineId, roles.size());
+            log.info("Updated roles in pubmed-integration for pipelineId: {}, count: {}", LogSanitizer.sanitize(pipelineId), roles.size());
         } catch (Exception e) {
-            log.error("Error updating roles in pubmed-integration for pipelineId: {}: {}", pipelineId, e.getMessage(), e);
+            log.error("Error updating roles in pubmed-integration for pipelineId: {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()), e);
             throw new RuntimeException("Failed to update roles in pubmed-integration", e);
         }
     }
@@ -219,9 +228,10 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         try {
             pubmedIntegrationHttpClient.resetKbObjectRoles(pipelineId);
-            log.info("Reset roles in pubmed-integration for pipelineId: {}", pipelineId);
+            log.info("Reset roles in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         } catch (Exception e) {
-            log.error("Error resetting roles in pubmed-integration for pipelineId: {}: {}", pipelineId, e.getMessage(), e);
+            log.error("Error resetting roles in pubmed-integration for pipelineId: {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()), e);
             throw new RuntimeException("Failed to reset roles in pubmed-integration", e);
         }
     }
@@ -240,14 +250,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
             return Collections.emptyList();
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Aligned results not found (404) in pubmed-integration for pipelineId: {}", pipelineId);
+                log.debug("Aligned results not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration getAlignedResults for pipelineId: {}: {}", pipelineId, e.getMessage());
+                log.warn("Error calling pubmed-integration getAlignedResults for pipelineId: {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
             log.warn("Unexpected error fetching aligned results from pubmed-integration for pipelineId: {}: {}",
-                    pipelineId, e.getMessage());
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
     }

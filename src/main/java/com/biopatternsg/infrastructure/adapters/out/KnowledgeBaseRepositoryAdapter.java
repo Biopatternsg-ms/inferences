@@ -19,6 +19,7 @@ import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import com.biopatternsg.infrastructure.mongo.KbEventCollection;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -48,11 +49,12 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
 
         // Primary source: pubmed-integration REST API
         if (pubmedIntegrationRepository != null) {
-            log.info("Fetching kb_events from pubmed-integration for pipelineId: {}", pipelineId);
+            log.info("Fetching kb_events from pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             try {
                 var events = pubmedIntegrationRepository.getEventsByPipeline(pipelineId);
                 if (events != null && !events.isEmpty()) {
-                    log.info("Retrieved {} kb_events from pubmed-integration for pipelineId: {}", events.size(), pipelineId);
+                    log.info("Retrieved {} kb_events from pubmed-integration for pipelineId: {}",
+                            events.size(), LogSanitizer.sanitize(pipelineId));
                     return events.stream()
                             .map(e -> PathwayEvent.builder()
                                     .id(e.id())
@@ -64,14 +66,16 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
                             .toList();
                 }
             } catch (Exception e) {
-                log.warn("Could not retrieve events from pubmed-integration for pipelineId {}: {}", pipelineId, e.getMessage());
+                log.warn("Could not retrieve events from pubmed-integration for pipelineId {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
         }
 
         // Fallback to local DB if available
         List<KbEventCollection> entities = KbEventCollection.list("pipelineId", pipelineId);
         if (!entities.isEmpty()) {
-            log.info("Found {} kb_events in local MongoDB for pipelineId: {}", entities.size(), pipelineId);
+            log.info("Found {} kb_events in local MongoDB for pipelineId: {}",
+                    entities.size(), LogSanitizer.sanitize(pipelineId));
             return entities.stream()
                     .map(pathwayMapper::toEventModel)
                     .toList();
@@ -103,7 +107,8 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
                 }
             }
         } catch (Exception e) {
-            log.warn("Could not retrieve events from pubmed-integration for pubmed map for pipelineId {}: {}", pipelineId, e.getMessage());
+            log.warn("Could not retrieve events from pubmed-integration for pubmed map for pipelineId {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
         }
         return map;
     }
@@ -117,12 +122,12 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
         // 1. Primary source: pubmed-integration REST API by restriction level
         if (pubmedIntegrationRepository != null) {
             log.info("Fetching kb_events from pubmed-integration for pipelineId: {} with restrictionLevel: {}",
-                    pipelineId, restrictionLevel);
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
             try {
                 var events = pubmedIntegrationRepository.getEventsByRestriction(pipelineId, restrictionLevel, alignedObjects);
                 if (events != null && !events.isEmpty()) {
                     log.info("Retrieved {} restricted kb_events from pubmed-integration for pipelineId: {} with restrictionLevel: {}",
-                            events.size(), pipelineId, restrictionLevel);
+                            events.size(), LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
                     return events.stream()
                             .map(e -> PathwayEvent.builder()
                                     .id(e.id())
@@ -134,14 +139,16 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
                             .toList();
                 }
             } catch (Exception e) {
-                log.warn("Could not retrieve restricted events from pubmed-integration for pipelineId {}: {}", pipelineId, e.getMessage());
+                log.warn("Could not retrieve restricted events from pubmed-integration for pipelineId {}: {}",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
         }
 
         // 2. Fallback to local DB if available
         List<KbEventCollection> entities = KbEventCollection.list("pipelineId", pipelineId);
         if (!entities.isEmpty()) {
-            log.info("Applying local restriction fallback on {} kb_events for pipelineId: {}", entities.size(), pipelineId);
+            log.info("Applying local restriction fallback on {} kb_events for pipelineId: {}",
+                    entities.size(), LogSanitizer.sanitize(pipelineId));
             return filterLocalEntitiesByRestriction(entities, restrictionLevel, alignedObjects);
         }
 

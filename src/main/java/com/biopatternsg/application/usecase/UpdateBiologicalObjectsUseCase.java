@@ -20,6 +20,7 @@ import com.biopatternsg.domain.port.in.UpdateBiologicalObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +45,7 @@ public class UpdateBiologicalObjectsUseCase implements UpdateBiologicalObjects {
     @Override
     public void execute(String pipelineId, Map<String, List<String>> roles, String userId) {
         log.info("Executing UpdateBiologicalObjects for pipelineId: {}, total objects: {}",
-                pipelineId, roles != null ? roles.size() : 0);
+                LogSanitizer.sanitize(pipelineId), roles != null ? roles.size() : 0);
 
         if (pipelineId == null || pipelineId.isBlank() || roles == null) {
             throw new IllegalArgumentException("PipelineId and roles map must not be null or blank");
@@ -82,9 +83,10 @@ public class UpdateBiologicalObjectsUseCase implements UpdateBiologicalObjects {
                     userId,
                     metrics
             );
-            log.info("Step UPDATE_BIOLOGICAL_OBJECTS completed successfully for pipelineId: {}", pipelineId);
+            log.info("Step UPDATE_BIOLOGICAL_OBJECTS completed successfully for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         } catch (Throwable t) {
-            log.error("Error executing UpdateBiologicalObjects for pipeline {}: {}", pipelineId, t.getMessage(), t);
+            log.error("Error executing UpdateBiologicalObjects for pipeline {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(t.getMessage()), t);
             try {
                 configAndControlRepository.updateStep(
                         pipelineId,
@@ -94,7 +96,8 @@ public class UpdateBiologicalObjectsUseCase implements UpdateBiologicalObjects {
                         Map.of("error", t.getMessage() != null ? t.getMessage() : "Unknown error updating biological objects")
                 );
             } catch (Throwable ex) {
-                log.warn("Failed updating step {} to FAILED in config-and-control: {}", STEP_UPDATE_BIOLOGICAL_OBJECTS, ex.getMessage());
+                log.warn("Failed updating step {} to FAILED in config-and-control: {}",
+                        STEP_UPDATE_BIOLOGICAL_OBJECTS, LogSanitizer.sanitize(ex.getMessage()));
             }
         }
     }

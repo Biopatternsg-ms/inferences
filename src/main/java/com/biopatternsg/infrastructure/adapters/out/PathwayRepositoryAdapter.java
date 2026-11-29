@@ -19,6 +19,7 @@ import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import com.biopatternsg.infrastructure.mongo.GroupedPathwayCollection;
 import com.biopatternsg.infrastructure.mongo.PathwayCollection;
@@ -64,7 +65,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             );
             log.info("MongoDB indexes successfully initialized for pathways, grouped_pathways, and pathway_graphs");
         } catch (Exception e) {
-            log.warn("Could not create MongoDB indexes automatically: {}", e.getMessage());
+            log.warn("Could not create MongoDB indexes automatically: {}", LogSanitizer.sanitize(e.getMessage()));
         }
     }
 
@@ -129,7 +130,7 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
         } else {
             entity.persist();
         }
-        log.info("Persisted consolidated pathway graph for pipelineId: {}", graph.getPipelineId());
+        log.info("Persisted consolidated pathway graph for pipelineId: {}", LogSanitizer.sanitize(graph.getPipelineId()));
     }
 
     @Override
@@ -216,7 +217,8 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             lengths.sort(Integer::compareTo);
             return lengths;
         } catch (Exception e) {
-            log.warn("Could not query distinct grouped pathway lengths for pipelineId {}: {}", pipelineId, e.getMessage());
+            log.warn("Could not query distinct grouped pathway lengths for pipelineId {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return List.of();
         }
     }
@@ -234,7 +236,8 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             objects.sort(String.CASE_INSENSITIVE_ORDER);
             return objects;
         } catch (Exception e) {
-            log.warn("Could not query distinct grouped pathway start objects for pipelineId {}: {}", pipelineId, e.getMessage());
+            log.warn("Could not query distinct grouped pathway start objects for pipelineId {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return List.of();
         }
     }
@@ -252,7 +255,8 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
             objects.sort(String.CASE_INSENSITIVE_ORDER);
             return objects;
         } catch (Exception e) {
-            log.warn("Could not query distinct grouped pathway end objects for pipelineId {}: {}", pipelineId, e.getMessage());
+            log.warn("Could not query distinct grouped pathway end objects for pipelineId {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return List.of();
         }
     }
@@ -266,7 +270,8 @@ public class PathwayRepositoryAdapter implements PathwayRepository, PanacheMongo
         if (entity != null) {
             entity.setFavorite(favorite);
             entity.update();
-            log.info("Updated favorite status to {} for pipelineId: {}, groupId: {}", favorite, pipelineId, groupId);
+            log.info("Updated favorite status to {} for pipelineId: {}, groupId: {}",
+                    favorite, LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(groupId));
             return true;
         }
         return false;

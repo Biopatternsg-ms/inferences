@@ -19,6 +19,7 @@ import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayObject;
 import com.biopatternsg.domain.port.out.PrologInferencePort;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -220,7 +221,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Ejecución de inferencia interrumpida", e);
         } catch (Exception e) {
-            log.error("Error ejecutando inferencia SWI-Prolog: {}", e.getMessage(), e);
+            log.error("Error ejecutando inferencia SWI-Prolog: {}", LogSanitizer.sanitize(e.getMessage()), e);
             throw new RuntimeException("Error en ejecución de inferencia Prolog: " + e.getMessage(), e);
         }
     }
@@ -271,7 +272,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
             command.add("-s");
             command.add(runnerPathNormalized);
 
-            log.debug("Lanzando subproceso Prolog con runner script: {}", command);
+            log.debug("Lanzando subproceso Prolog con runner script: {}", LogSanitizer.sanitize(command));
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.redirectErrorStream(true);
 
@@ -302,7 +303,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
             int exitCode = process.exitValue();
             if (exitCode != 0) {
                 String errorDetails = String.join(" | ", rawOutput);
-                log.error("El subproceso Prolog finalizó con código de salida {}: {}", exitCode, errorDetails);
+                log.error("El subproceso Prolog finalizó con código de salida {}: {}", exitCode, LogSanitizer.sanitize(errorDetails));
                 throw new IllegalStateException("SWI-Prolog error (exit code " + exitCode + "): " + errorDetails);
             }
 
