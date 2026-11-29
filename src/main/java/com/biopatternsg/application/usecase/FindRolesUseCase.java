@@ -23,6 +23,7 @@ import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.OntologiesRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,12 +57,12 @@ public class FindRolesUseCase implements FindRoles {
 
     @Override
     public void execute(String pipelineId, List<String> alignedObjects, String userId) {
-        log.info("Starting FIND_ROLES step execution for pipelineId: {}", pipelineId);
+        log.info("Starting FIND_ROLES step execution for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
 
         try {
             Optional<Inference> inferenceOpt = inferenceRepository.findByPipelineId(pipelineId);
             if (inferenceOpt.isEmpty()) {
-                log.error("Inference configuration not found for pipelineId: {}", pipelineId);
+                log.error("Inference configuration not found for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
                 configAndControlRepository.updateStep(
                         pipelineId,
                         STEP_FIND_ROLES,
@@ -74,14 +75,14 @@ public class FindRolesUseCase implements FindRoles {
 
             Inference inference = inferenceOpt.get();
             String restrictionLevel = inference.getRestrictionLevel();
-            log.info("Pipeline {} restrictionLevel is: {}", pipelineId, restrictionLevel);
+            log.info("Pipeline {} restrictionLevel is: {}", LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
 
             List<String> effectiveAlignedObjects = alignedObjects;
             if ((effectiveAlignedObjects == null || effectiveAlignedObjects.isEmpty())
                     && (VERY_RESTRICTED.equalsIgnoreCase(restrictionLevel) || RESTRICTED.equalsIgnoreCase(restrictionLevel))) {
                 effectiveAlignedObjects = pubmedIntegrationRepository.getAlignedObjects(pipelineId);
                 log.info("Pipeline {}: Fetched {} aligned objects from pubmed-integration",
-                        pipelineId, effectiveAlignedObjects != null ? effectiveAlignedObjects.size() : 0);
+                        LogSanitizer.sanitize(pipelineId), effectiveAlignedObjects != null ? effectiveAlignedObjects.size() : 0);
             }
 
             if (VERY_RESTRICTED.equalsIgnoreCase(restrictionLevel)) {
@@ -95,7 +96,8 @@ public class FindRolesUseCase implements FindRoles {
             }
 
         } catch (Throwable t) {
-            log.error("Error executing FindRolesUseCase for pipeline {}: {}", pipelineId, t.getMessage(), t);
+            log.error("Error executing FindRolesUseCase for pipeline {}: {}",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(t.getMessage()), t);
             try {
                 configAndControlRepository.updateStep(
                         pipelineId,
@@ -105,7 +107,8 @@ public class FindRolesUseCase implements FindRoles {
                         Map.of("error", t.getMessage() != null ? t.getMessage() : "Unexpected error during role discovery")
                 );
             } catch (Throwable ex) {
-                log.warn("Failed updating step {} to FAILED in config-and-control: {}", STEP_FIND_ROLES, ex.getMessage());
+                log.warn("Failed updating step {} to FAILED in config-and-control: {}",
+                        STEP_FIND_ROLES, LogSanitizer.sanitize(ex.getMessage()));
             }
         }
     }
@@ -123,10 +126,10 @@ public class FindRolesUseCase implements FindRoles {
                 : Collections.emptyList();
 
         log.info("Pipeline {}: evaluating {} aligned objects (distinct: {}, symbols: {})",
-                pipelineId, totalObjects, distinctSymbols.size(), distinctSymbols);
+                LogSanitizer.sanitize(pipelineId), totalObjects, distinctSymbols.size(), LogSanitizer.sanitize(distinctSymbols));
 
         if (distinctSymbols.isEmpty()) {
-            log.warn("Pipeline {}: No valid symbols found to evaluate in alignedObjects", pipelineId);
+            log.warn("Pipeline {}: No valid symbols found to evaluate in alignedObjects", LogSanitizer.sanitize(pipelineId));
         }
 
         RoleEvaluationSummary evalResult = evaluateRolesForSymbols(distinctSymbols);
@@ -134,7 +137,7 @@ public class FindRolesUseCase implements FindRoles {
         inference.setRoles(evalResult.roles());
         inferenceRepository.save(inference);
         log.info("Pipeline {} roles evaluated. Found {} MeSH IDs, recorded {} entities with categories",
-                pipelineId, evalResult.foundMeshIds(), evalResult.roles().size());
+                LogSanitizer.sanitize(pipelineId), evalResult.foundMeshIds(), evalResult.roles().size());
 
         Map<String, String> metrics = getStringStringMap(inference, totalObjects, evalResult);
 
@@ -171,7 +174,7 @@ public class FindRolesUseCase implements FindRoles {
                 : Collections.emptyList();
 
         log.info("Pipeline {}: starting RESTRICTED evaluation with {} base objects (distinct: {})",
-                pipelineId, totalBaseObjects, baseSymbols.size());
+                LogSanitizer.sanitize(pipelineId), totalBaseObjects, baseSymbols.size());
 
         // Case-insensitive map preserving canonical symbol representation and insertion order
         Map<String, String> canonicalSymbols = new LinkedHashMap<>();
@@ -181,15 +184,18 @@ public class FindRolesUseCase implements FindRoles {
         Set<String> coOccurringSymbols = new LinkedHashSet<>();
 
         for (String baseSymbol : baseSymbols) {
-            log.info("Pipeline {}: fetching biological events for base symbol '{}'", pipelineId, baseSymbol);
+            log.info("Pipeline {}: fetching biological events for base symbol '{}'",
+                    LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(baseSymbol));
             List<KbEvent> events = pubmedIntegrationRepository.getEventsByTerm(pipelineId, baseSymbol);
 
             if (events == null || events.isEmpty()) {
-                log.info("Pipeline {}: no biological events found for base symbol '{}'", pipelineId, baseSymbol);
+                log.info("Pipeline {}: no biological events found for base symbol '{}'",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(baseSymbol));
                 continue;
             }
 
-            log.info("Pipeline {}: found {} events for base symbol '{}'", pipelineId, events.size(), baseSymbol);
+            log.info("Pipeline {}: found {} events for base symbol '{}'",
+                    LogSanitizer.sanitize(pipelineId), events.size(), LogSanitizer.sanitize(baseSymbol));
             for (KbEvent event : events) {
                 String first = event.first() != null ? event.first().trim() : "";
                 String second = event.second() != null ? event.second().trim() : "";
@@ -213,14 +219,15 @@ public class FindRolesUseCase implements FindRoles {
 
         List<String> distinctSymbols = new ArrayList<>(canonicalSymbols.values());
         log.info("Pipeline {}: RESTRICTED evaluation pool prepared: {} base objects, {} co-occurring objects, {} total to evaluate: {}",
-                pipelineId, baseSymbols.size(), coOccurringSymbols.size(), distinctSymbols.size(), distinctSymbols);
+                LogSanitizer.sanitize(pipelineId), baseSymbols.size(), coOccurringSymbols.size(),
+                distinctSymbols.size(), LogSanitizer.sanitize(distinctSymbols));
 
         RoleEvaluationSummary evalResult = evaluateRolesForSymbols(distinctSymbols);
 
         inference.setRoles(evalResult.roles());
         inferenceRepository.save(inference);
         log.info("Pipeline {} RESTRICTED roles evaluated. Found {} MeSH IDs, recorded {} entities with categories",
-                pipelineId, evalResult.foundMeshIds(), evalResult.roles().size());
+                LogSanitizer.sanitize(pipelineId), evalResult.foundMeshIds(), evalResult.roles().size());
 
         Map<String, String> metrics = new LinkedHashMap<>();
         metrics.put("restrictionLevel", inference.getRestrictionLevel());
@@ -250,14 +257,15 @@ public class FindRolesUseCase implements FindRoles {
         for (String symbol : symbols) {
             Optional<String> meshIdOpt = ontologiesRepository.searchMeshId(List.of(symbol));
             if (meshIdOpt.isEmpty()) {
-                log.info("Symbol '{}' has no matching MeSH ID in ontologies, skipping role check", symbol);
+                log.info("Symbol '{}' has no matching MeSH ID in ontologies, skipping role check", LogSanitizer.sanitize(symbol));
                 roles.put(symbol, Collections.emptyList());
                 continue;
             }
 
             String meshId = meshIdOpt.get();
             foundMeshIds++;
-            log.info("Symbol '{}' matched MeSH ID '{}', querying check-all-types", symbol, meshId);
+            log.info("Symbol '{}' matched MeSH ID '{}', querying check-all-types",
+                    LogSanitizer.sanitize(symbol), LogSanitizer.sanitize(meshId));
 
             Map<String, Boolean> categories = localMeshCache.computeIfAbsent(
                     meshId,
@@ -273,10 +281,12 @@ public class FindRolesUseCase implements FindRoles {
                 if (!activeRoles.isEmpty()) {
                     entitiesWithRoles++;
                 }
-                log.info("Symbol '{}' (MeSH: {}) active roles: {}", symbol, meshId, activeRoles);
+                log.info("Symbol '{}' (MeSH: {}) active roles: {}",
+                        LogSanitizer.sanitize(symbol), LogSanitizer.sanitize(meshId), LogSanitizer.sanitize(activeRoles));
             } else {
                 roles.put(symbol, Collections.emptyList());
-                log.info("Symbol '{}' (MeSH: {}) returned no active categories", symbol, meshId);
+                log.info("Symbol '{}' (MeSH: {}) returned no active categories",
+                        LogSanitizer.sanitize(symbol), LogSanitizer.sanitize(meshId));
             }
         }
 
@@ -285,11 +295,12 @@ public class FindRolesUseCase implements FindRoles {
 
     private void processUnrestricted(Inference inference, String userId) {
         String pipelineId = inference.getPipelineId();
-        log.info("Pipeline {}: starting UNRESTRICTED evaluation fetching all biological events", pipelineId);
+        log.info("Pipeline {}: starting UNRESTRICTED evaluation fetching all biological events", LogSanitizer.sanitize(pipelineId));
 
         List<KbEvent> events = pubmedIntegrationRepository.getEventsByPipeline(pipelineId);
         int totalEvents = (events != null) ? events.size() : 0;
-        log.info("Pipeline {}: retrieved {} biological events for UNRESTRICTED evaluation", pipelineId, totalEvents);
+        log.info("Pipeline {}: retrieved {} biological events for UNRESTRICTED evaluation",
+                LogSanitizer.sanitize(pipelineId), totalEvents);
 
         Map<String, String> canonicalSymbols = new LinkedHashMap<>();
         if (events != null) {
@@ -308,14 +319,14 @@ public class FindRolesUseCase implements FindRoles {
 
         List<String> distinctSymbols = new ArrayList<>(canonicalSymbols.values());
         log.info("Pipeline {}: UNRESTRICTED evaluation pool prepared: {} total distinct objects across {} events: {}",
-                pipelineId, distinctSymbols.size(), totalEvents, distinctSymbols);
+                LogSanitizer.sanitize(pipelineId), distinctSymbols.size(), totalEvents, LogSanitizer.sanitize(distinctSymbols));
 
         RoleEvaluationSummary evalResult = evaluateRolesForSymbols(distinctSymbols);
 
         inference.setRoles(evalResult.roles());
         inferenceRepository.save(inference);
         log.info("Pipeline {} UNRESTRICTED roles evaluated. Found {} MeSH IDs, recorded {} entities with categories",
-                pipelineId, evalResult.foundMeshIds(), evalResult.roles().size());
+                LogSanitizer.sanitize(pipelineId), evalResult.foundMeshIds(), evalResult.roles().size());
 
         Map<String, String> metrics = new LinkedHashMap<>();
         metrics.put("restrictionLevel", inference.getRestrictionLevel());
@@ -340,7 +351,7 @@ public class FindRolesUseCase implements FindRoles {
         String restrictionLevel = inference.getRestrictionLevel() != null ? inference.getRestrictionLevel() : "UNKNOWN";
 
         log.info("Pipeline {} restrictionLevel is '{}'. Role evaluation skipped for this iteration.",
-                pipelineId, restrictionLevel);
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
 
         Map<String, String> metrics = new LinkedHashMap<>();
         metrics.put("restrictionLevel", restrictionLevel);

@@ -22,6 +22,7 @@ import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.GetBiologicalObjects;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,14 +47,14 @@ public class GetBiologicalObjectsUseCase implements GetBiologicalObjects {
 
     @Override
     public List<BiologicalObject> execute(String pipelineId) {
-        log.info("Fetching biological objects with unified roles for pipelineId: {}", pipelineId);
+        log.info("Fetching biological objects with unified roles for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         if (pipelineId == null || pipelineId.isBlank()) {
             return Collections.emptyList();
         }
 
         Optional<Inference> inferenceOpt = inferenceRepository.findByPipelineId(pipelineId);
         if (inferenceOpt.isEmpty()) {
-            log.warn("Inference configuration not found for pipelineId: {}", pipelineId);
+            log.warn("Inference configuration not found for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             return Collections.emptyList();
         }
 
@@ -63,7 +64,7 @@ public class GetBiologicalObjectsUseCase implements GetBiologicalObjects {
                 : Collections.emptyMap();
 
         if (meshRolesMap.isEmpty() && inference.getRestrictionLevel() != null) {
-            log.info("No roles found in inference for pipelineId: {}, triggering FindRoles to self-heal", pipelineId);
+            log.info("No roles found in inference for pipelineId: {}, triggering FindRoles to self-heal", LogSanitizer.sanitize(pipelineId));
             try {
                 findRoles.execute(pipelineId, null, "system");
                 inferenceOpt = inferenceRepository.findByPipelineId(pipelineId);
@@ -72,7 +73,7 @@ public class GetBiologicalObjectsUseCase implements GetBiologicalObjects {
                     meshRolesMap = inference.getRoles() != null ? inference.getRoles() : Collections.emptyMap();
                 }
             } catch (Exception e) {
-                log.warn("Failed to auto-evaluate roles during GetBiologicalObjects for pipelineId: {}", pipelineId, e);
+                log.warn("Failed to auto-evaluate roles during GetBiologicalObjects for pipelineId: {}", LogSanitizer.sanitize(pipelineId), e);
             }
         }
 
@@ -170,7 +171,7 @@ public class GetBiologicalObjectsUseCase implements GetBiologicalObjects {
             }
         }
 
-        log.info("Returning {} biological objects for pipelineId: {}", result.size(), pipelineId);
+        log.info("Returning {} biological objects for pipelineId: {}", result.size(), LogSanitizer.sanitize(pipelineId));
         return result;
     }
 }

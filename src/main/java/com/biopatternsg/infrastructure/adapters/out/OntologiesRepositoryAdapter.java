@@ -16,6 +16,7 @@
 package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.port.out.repositories.OntologiesRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.clients.OntologiesHttpClient;
 import com.biopatternsg.infrastructure.dtos.CheckAllMeshTypesRequest;
 import com.biopatternsg.infrastructure.dtos.CheckAllMeshTypesResponse;
@@ -60,13 +61,15 @@ public class OntologiesRepositoryAdapter implements OntologiesRepository {
             return Optional.empty();
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == Response.Status.NOT_FOUND.getStatusCode()) {
-                log.debug("MeSH ID not found for synonyms: {}", synonyms);
+                log.debug("MeSH ID not found for synonyms: {}", LogSanitizer.sanitize(synonyms));
                 return Optional.empty();
             }
-            log.error("WebApplicationException calling searchMeshId for synonyms {}: {}", synonyms, e.getMessage());
+            log.error("WebApplicationException calling searchMeshId for synonyms {}: {}",
+                    LogSanitizer.sanitize(synonyms), LogSanitizer.sanitize(e.getMessage()));
             return Optional.empty();
         } catch (Exception e) {
-            log.error("Unexpected error calling searchMeshId for synonyms {}: {}", synonyms, e.getMessage());
+            log.error("Unexpected error calling searchMeshId for synonyms {}: {}",
+                    LogSanitizer.sanitize(synonyms), LogSanitizer.sanitize(e.getMessage()));
             return Optional.empty();
         }
     }
@@ -84,7 +87,8 @@ public class OntologiesRepositoryAdapter implements OntologiesRepository {
             }
             return Collections.emptyMap();
         } catch (Exception e) {
-            log.error("Error calling checkAllTypes for meshId {}: {}", meshId, e.getMessage(), e);
+            log.error("Error calling checkAllTypes for meshId {}: {}",
+                    LogSanitizer.sanitize(meshId), LogSanitizer.sanitize(e.getMessage()), e);
             return Collections.emptyMap();
         }
     }

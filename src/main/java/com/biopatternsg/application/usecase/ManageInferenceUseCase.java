@@ -19,6 +19,7 @@ import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.port.in.InferenceUseCase;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +70,11 @@ public class ManageInferenceUseCase implements InferenceUseCase {
         inference.setEndSecondRoles(endSecondRoles);
 
         log.info("Saving inference configuration for pipeline: {} with restrictionLevel: {}, summarizeKb: {}, maxDepth: {}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
-                inference.getPipelineId(), inference.getRestrictionLevel(), summarizeKb, maxDepth,
-                startFirstRoles, startSecondRoles, intermediateFirstRoles, intermediateSecondRoles, endFirstRoles, endSecondRoles);
+                LogSanitizer.sanitize(inference.getPipelineId()), LogSanitizer.sanitize(inference.getRestrictionLevel()),
+                summarizeKb, maxDepth,
+                LogSanitizer.sanitize(startFirstRoles), LogSanitizer.sanitize(startSecondRoles),
+                LogSanitizer.sanitize(intermediateFirstRoles), LogSanitizer.sanitize(intermediateSecondRoles),
+                LogSanitizer.sanitize(endFirstRoles), LogSanitizer.sanitize(endSecondRoles));
         Inference saved = inferenceRepository.save(inference);
 
         Map<String, String> metrics = new LinkedHashMap<>();
@@ -96,13 +100,13 @@ public class ManageInferenceUseCase implements InferenceUseCase {
 
     @Override
     public Optional<Inference> getByPipelineId(String pipelineId) {
-        log.info("Fetching inference configuration for pipelineId: {}", pipelineId);
+        log.info("Fetching inference configuration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
         return inferenceRepository.findByPipelineId(pipelineId);
     }
 
     @Override
     public Optional<Inference> getInferenceById(String id) {
-        log.info("Fetching inference by id: {}", id);
+        log.info("Fetching inference by id: {}", LogSanitizer.sanitize(id));
         return inferenceRepository.findById(id);
     }
 

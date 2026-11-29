@@ -19,6 +19,7 @@ import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +41,8 @@ public class ResetBiologicalObjectsRolesUseCase implements ResetBiologicalObject
 
     @Override
     public void execute(String pipelineId, String userId) {
-        log.info("Executing ResetBiologicalObjectsRoles for pipelineId: {}, userId: {}", pipelineId, userId);
+        log.info("Executing ResetBiologicalObjectsRoles for pipelineId: {}, userId: {}",
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(userId));
 
         if (pipelineId == null || pipelineId.isBlank()) {
             throw new IllegalArgumentException("PipelineId must not be null or blank");
@@ -65,6 +67,6 @@ public class ResetBiologicalObjectsRolesUseCase implements ResetBiologicalObject
                 metrics
         );
 
-        log.info("ResetBiologicalObjectsRoles completed successfully for pipelineId: {}", pipelineId);
+        log.info("ResetBiologicalObjectsRoles completed successfully for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
     }
 }

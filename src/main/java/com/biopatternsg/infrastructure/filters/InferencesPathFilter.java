@@ -15,6 +15,7 @@
  */
 package com.biopatternsg.infrastructure.filters;
 
+import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.PreMatching;
@@ -49,7 +50,7 @@ public class InferencesPathFilter implements ContainerRequestFilter {
                     .path(newPath)
                     .replaceQuery(ctx.getUriInfo().getRequestUri().getRawQuery())
                     .build();
-            log.debug("Rewriting request URI from {} to {}", path, newUri.getPath());
+            log.debug("Rewriting request URI from {} to {}", LogSanitizer.sanitize(path), LogSanitizer.sanitize(newUri.getPath()));
             ctx.setRequestUri(newUri);
         }
     }
