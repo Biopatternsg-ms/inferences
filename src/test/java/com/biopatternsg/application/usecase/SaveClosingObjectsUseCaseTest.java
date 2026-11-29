@@ -209,17 +209,4 @@ class SaveClosingObjectsUseCaseTest {
                         && "user-oom".equals(update.userId())
         ));
     }
-
-    @Test
-    @DisplayName("getClosingObjects should return saved closing objects or empty list")
-    void getClosingObjects_returnsList() {
-        when(inferenceRepository.findByPipelineId("pipe-saved")).thenReturn(Optional.of(
-                Inference.builder().closingObjects(List.of("TP53", "MDM2")).build()
-        ));
-        when(inferenceRepository.findByPipelineId("pipe-none")).thenReturn(Optional.empty());
-
-        assertEquals(List.of("TP53", "MDM2"), useCase.getClosingObjects("pipe-saved"));
-        assertEquals(Collections.emptyList(), useCase.getClosingObjects("pipe-none"));
-        assertEquals(Collections.emptyList(), useCase.getClosingObjects("   "));
-    }
 }

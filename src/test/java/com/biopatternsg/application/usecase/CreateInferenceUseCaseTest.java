@@ -30,17 +30,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class ManageInferenceUseCaseTest {
+class CreateInferenceUseCaseTest {
 
     @Mock
     private InferenceRepository inferenceRepository;
@@ -49,7 +47,7 @@ class ManageInferenceUseCaseTest {
     private ConfigAndControlRepository configAndControlRepository;
 
     @InjectMocks
-    private ManageInferenceUseCase manageInferenceUseCase;
+    private CreateInferenceUseCase createInferenceUseCase;
 
     private Inference sampleInference;
 
@@ -65,7 +63,7 @@ class ManageInferenceUseCaseTest {
     }
 
     @Test
-    @DisplayName("createInference saves inference configuration with defaults (summarizeKb=true, maxDepth=5) and updates pipeline step")
+    @DisplayName("execute saves inference configuration with defaults and updates CONFIGURE_INFERENCES step")
     void testCreateInference() {
         when(inferenceRepository.save(any(Inference.class))).thenReturn(sampleInference);
 
@@ -74,7 +72,7 @@ class ManageInferenceUseCaseTest {
                 .restrictionLevel("RESTRICTED")
                 .build();
 
-        Inference created = manageInferenceUseCase.createInference(input, "user-123");
+        Inference created = createInferenceUseCase.execute(input, "user-123");
 
         assertNotNull(created);
         assertEquals("pipeline-123", created.getPipelineId());
@@ -107,38 +105,5 @@ class ManageInferenceUseCaseTest {
                 "user-123",
                 expectedMetrics
         ));
-    }
-
-    @Test
-    @DisplayName("getByPipelineId returns inference when found")
-    void testGetByPipelineId() {
-        when(inferenceRepository.findByPipelineId("pipeline-123")).thenReturn(Optional.of(sampleInference));
-
-        Optional<Inference> result = manageInferenceUseCase.getByPipelineId("pipeline-123");
-
-        assertTrue(result.isPresent());
-        assertEquals("RESTRICTED", result.get().getRestrictionLevel());
-    }
-
-    @Test
-    @DisplayName("getInferenceById returns inference when found")
-    void testGetInferenceByIdFound() {
-        when(inferenceRepository.findById("60c72b2f9b1d8b2bad000001")).thenReturn(Optional.of(sampleInference));
-
-        Optional<Inference> result = manageInferenceUseCase.getInferenceById("60c72b2f9b1d8b2bad000001");
-
-        assertTrue(result.isPresent());
-        assertEquals("60c72b2f9b1d8b2bad000001", result.get().getId());
-    }
-
-    @Test
-    @DisplayName("getAllInferences returns all items")
-    void testGetAllInferences() {
-        when(inferenceRepository.findAllInferences()).thenReturn(List.of(sampleInference));
-
-        List<Inference> list = manageInferenceUseCase.getAllInferences();
-
-        assertEquals(1, list.size());
-        assertEquals("pipeline-123", list.get(0).getPipelineId());
     }
 }

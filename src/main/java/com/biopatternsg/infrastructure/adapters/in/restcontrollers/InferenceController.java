@@ -24,15 +24,19 @@ import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PipelineInferenceCommand;
 import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
+import com.biopatternsg.domain.port.in.CreateInference;
 import com.biopatternsg.domain.port.in.DeletePathways;
 import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
+import com.biopatternsg.domain.port.in.GetAllInferences;
 import com.biopatternsg.domain.port.in.GetBiologicalObjects;
+import com.biopatternsg.domain.port.in.GetClosingObjects;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
+import com.biopatternsg.domain.port.in.GetInferenceById;
+import com.biopatternsg.domain.port.in.GetInferenceByPipelineId;
 import com.biopatternsg.domain.port.in.GetPathwayGraph;
 import com.biopatternsg.domain.port.in.GetPathways;
 import com.biopatternsg.domain.util.LogSanitizer;
-import com.biopatternsg.domain.port.in.InferenceUseCase;
 import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
 import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
@@ -93,7 +97,10 @@ import java.util.concurrent.CompletableFuture;
 @Tag(name = "Inferences", description = "Endpoints for managing pipeline inferences")
 public class InferenceController {
 
-    private final InferenceUseCase inferenceUseCase;
+    private final CreateInference createInference;
+    private final GetInferenceByPipelineId getInferenceByPipelineId;
+    private final GetInferenceById getInferenceById;
+    private final GetAllInferences getAllInferences;
     private final RunPipelineInference runPipelineInference;
     private final GeneratePathwaysFromFiles generatePathwaysFromFiles;
     private final GetPathways getPathways;
@@ -106,6 +113,7 @@ public class InferenceController {
     private final UpdateBiologicalObjects updateBiologicalObjects;
     private final ResetBiologicalObjectsRoles resetBiologicalObjectsRoles;
     private final SaveClosingObjects saveClosingObjects;
+    private final GetClosingObjects getClosingObjects;
     private final ManagedExecutor executor;
 
     @POST
@@ -361,7 +369,7 @@ public class InferenceController {
     public Response createInference(@Valid InferenceRequestDTO requestDTO, @HeaderParam("x-user-id") String userId) {
         log.info("Received request to save inference configuration for pipeline: {}", LogSanitizer.sanitize(requestDTO.getPipelineId()));
         Inference domainModel = InferenceMapper.requestToModel(requestDTO);
-        Inference saved = inferenceUseCase.createInference(domainModel, userId);
+        Inference saved = createInference.execute(domainModel, userId);
         InferenceResponseDTO responseDTO = InferenceMapper.modelToResponse(saved);
         return Response.created(URI.create("/inferences/" + responseDTO.getId())).entity(responseDTO).build();
     }
@@ -378,7 +386,7 @@ public class InferenceController {
             @APIResponse(responseCode = "404", description = "Inference configuration not found")
     })
     public Response getByPipelineId(@PathParam("pipelineId") String pipelineId) {
-        return inferenceUseCase.getByPipelineId(pipelineId)
+        return getInferenceByPipelineId.execute(pipelineId)
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
@@ -392,7 +400,7 @@ public class InferenceController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = SchemaType.ARRAY, implementation = InferenceResponseDTO.class))
     )
     public Response getAllInferences() {
-        List<InferenceResponseDTO> list = inferenceUseCase.getAllInferences().stream()
+        List<InferenceResponseDTO> list = getAllInferences.execute().stream()
                 .map(InferenceMapper::modelToResponse)
                 .toList();
         return Response.ok(list).build();
@@ -410,7 +418,7 @@ public class InferenceController {
             @APIResponse(responseCode = "404", description = "Inference not found")
     })
     public Response getInferenceById(@PathParam("id") String id) {
-        return inferenceUseCase.getInferenceById(id)
+        return getInferenceById.execute(id)
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
@@ -486,7 +494,7 @@ public class InferenceController {
     })
     public Response getClosingObjects(@PathParam("pipelineId") String pipelineId) {
         log.info("Received request to get closing objects for pipeline: {}", LogSanitizer.sanitize(pipelineId));
-        List<String> closingObjects = saveClosingObjects.getClosingObjects(pipelineId);
+        List<String> closingObjects = getClosingObjects.execute(pipelineId);
         return Response.ok(Map.of(
                 "pipelineId", pipelineId,
                 "closingObjects", closingObjects != null ? closingObjects : List.of()
