@@ -81,7 +81,6 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
             InferenceRepository inferenceRepository,
             PathwayGroupingService pathwayGroupingService,
             PathwayGraphConsolidationService pathwayGraphConsolidationService,
-            @ConfigProperty(name = "inference.prolog.timeout-seconds", defaultValue = "30") int timeoutSeconds,
             @ConfigProperty(name = "inference.max-pathways", defaultValue = "200000") int maxPathwaysLimit,
             @ConfigProperty(name = "inference.execution-timeout-seconds", defaultValue = "180") int executionTimeoutSeconds) {
         this.prologExecutionPort = prologExecutionPort;
@@ -108,7 +107,6 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
                 inferenceRepository,
                 new PathwayGroupingServiceImpl(),
                 new PathwayGraphConsolidationServiceImpl(),
-                30,
                 maxPathwaysLimit,
                 executionTimeoutSeconds
         );
