@@ -42,4 +42,15 @@ public class GroupedPathwaysPage {
     private int page;
     private int size;
     private List<GroupedPathway> groups;
+
+    /**
+     * Returns {@code true} when this page contains no raw pathways, no grouped pathways,
+     * and no available filter lengths.
+     */
+    public boolean isEmpty() {
+        return totalRawPathways == 0
+                && totalGroups == 0
+                && (availableLengths == null || availableLengths.isEmpty())
+                && (groups == null || groups.isEmpty());
+    }
 }
