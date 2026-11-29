@@ -22,7 +22,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.util.Map;
+import java.util.List;
 
 @Getter
 @Setter
@@ -30,10 +30,25 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InferenceRequestDTO {
-    @NotBlank(message = "modelName is required")
-    private String modelName;
-    private String modelVersion;
-    private Map<String, Object> inputData;
-    private Map<String, Object> outputData;
-    private Double confidence;
+    @NotBlank(message = "pipelineId is required")
+    private String pipelineId;
+
+    @NotBlank(message = "restrictionLevel is required")
+    private String restrictionLevel;
+
+    private Boolean summarizeKb;
+
+    private Integer maxDepth;
+
+    private List<String> startFirstRoles;
+
+    private List<String> startSecondRoles;
+
+    private List<String> intermediateFirstRoles;
+
+    private List<String> intermediateSecondRoles;
+
+    private List<String> endFirstRoles;
+
+    private List<String> endSecondRoles;
 }

@@ -17,13 +17,15 @@ package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
 import com.biopatternsg.domain.port.in.InferenceUseCase;
+import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Slf4j
@@ -32,17 +34,70 @@ import java.util.Optional;
 public class ManageInferenceUseCase implements InferenceUseCase {
 
     private final InferenceRepository inferenceRepository;
+    private final ConfigAndControlRepository configAndControlRepository;
 
     @Override
-    public Inference createInference(Inference inference) {
-        log.info("Processing inference for model: {}", inference.getModelName());
-        if (inference.getCreatedAt() == null) {
-            inference.setCreatedAt(Instant.now());
-        }
-        if (inference.getStatus() == null || inference.getStatus().isBlank()) {
-            inference.setStatus("COMPLETED");
-        }
-        return inferenceRepository.save(inference);
+    public Inference createInference(Inference inference, String userId) {
+        boolean summarizeKb = inference.getSummarizeKb() == null || inference.getSummarizeKb();
+        int maxDepth = inference.getMaxDepth() != null && inference.getMaxDepth() > 0 ? inference.getMaxDepth() : 10;
+        List<String> startFirstRoles = inference.getStartFirstRoles() != null && !inference.getStartFirstRoles().isEmpty()
+                ? inference.getStartFirstRoles()
+                : List.of("LIGAND");
+        List<String> startSecondRoles = inference.getStartSecondRoles() != null && !inference.getStartSecondRoles().isEmpty()
+                ? inference.getStartSecondRoles()
+                : List.of("PROTEIN");
+        List<String> intermediateFirstRoles = inference.getIntermediateFirstRoles() != null && !inference.getIntermediateFirstRoles().isEmpty()
+                ? inference.getIntermediateFirstRoles()
+                : List.of("PROTEIN");
+        List<String> intermediateSecondRoles = inference.getIntermediateSecondRoles() != null && !inference.getIntermediateSecondRoles().isEmpty()
+                ? inference.getIntermediateSecondRoles()
+                : List.of("PROTEIN");
+        List<String> endFirstRoles = inference.getEndFirstRoles() != null && !inference.getEndFirstRoles().isEmpty()
+                ? inference.getEndFirstRoles()
+                : List.of("PROTEIN");
+        List<String> endSecondRoles = inference.getEndSecondRoles() != null && !inference.getEndSecondRoles().isEmpty()
+                ? inference.getEndSecondRoles()
+                : List.of("PROTEIN");
+
+        inference.setSummarizeKb(summarizeKb);
+        inference.setMaxDepth(maxDepth);
+        inference.setStartFirstRoles(startFirstRoles);
+        inference.setStartSecondRoles(startSecondRoles);
+        inference.setIntermediateFirstRoles(intermediateFirstRoles);
+        inference.setIntermediateSecondRoles(intermediateSecondRoles);
+        inference.setEndFirstRoles(endFirstRoles);
+        inference.setEndSecondRoles(endSecondRoles);
+
+        log.info("Saving inference configuration for pipeline: {} with restrictionLevel: {}, summarizeKb: {}, maxDepth: {}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
+                inference.getPipelineId(), inference.getRestrictionLevel(), summarizeKb, maxDepth,
+                startFirstRoles, startSecondRoles, intermediateFirstRoles, intermediateSecondRoles, endFirstRoles, endSecondRoles);
+        Inference saved = inferenceRepository.save(inference);
+
+        Map<String, String> metrics = new LinkedHashMap<>();
+        metrics.put("Restriction Level", inference.getRestrictionLevel());
+        metrics.put("Summarize KB", String.valueOf(summarizeKb));
+        metrics.put("Max Depth", String.valueOf(maxDepth));
+        metrics.put("Start First Roles", String.join(", ", startFirstRoles));
+        metrics.put("Start Second Roles", String.join(", ", startSecondRoles));
+        metrics.put("Intermediate First Roles", String.join(", ", intermediateFirstRoles));
+        metrics.put("Intermediate Second Roles", String.join(", ", intermediateSecondRoles));
+        metrics.put("End First Roles", String.join(", ", endFirstRoles));
+        metrics.put("End Second Roles", String.join(", ", endSecondRoles));
+
+        configAndControlRepository.updateStep(
+                inference.getPipelineId(),
+                "CONFIGURE_INFERENCES",
+                "COMPLETED",
+                userId,
+                metrics
+        );
+        return saved;
+    }
+
+    @Override
+    public Optional<Inference> getByPipelineId(String pipelineId) {
+        log.info("Fetching inference configuration for pipelineId: {}", pipelineId);
+        return inferenceRepository.findByPipelineId(pipelineId);
     }
 
     @Override
