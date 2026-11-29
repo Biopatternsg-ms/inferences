@@ -24,6 +24,7 @@ import com.biopatternsg.domain.model.PrologQueryRequest;
 import com.biopatternsg.domain.port.out.PrologInferencePort;
 import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -51,6 +52,7 @@ public class SwiPrologCliExecutorAdapter implements PrologInferencePort {
     private final String configuredBinary;
     private final Duration defaultTimeout;
 
+    @Inject
     public SwiPrologCliExecutorAdapter(
             @ConfigProperty(name = "prolog.concurrency.limit", defaultValue = "4") int maxConcurrent,
             @ConfigProperty(name = "prolog.binary.path", defaultValue = "swipl") String binaryPath,
