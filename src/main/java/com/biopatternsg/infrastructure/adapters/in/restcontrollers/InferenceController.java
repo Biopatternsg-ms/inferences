@@ -48,6 +48,7 @@ import com.biopatternsg.infrastructure.dtos.PathwayInferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.PathwayInferenceResponseDTO;
 import com.biopatternsg.infrastructure.dtos.SaveClosingObjectsRequestDTO;
 import com.biopatternsg.infrastructure.dtos.UpdateBiologicalObjectsRequestDTO;
+import com.biopatternsg.infrastructure.mapper.BiologicalObjectMapper;
 import com.biopatternsg.infrastructure.mapper.GroupedPathwayMapper;
 import com.biopatternsg.infrastructure.mapper.InferenceMapper;
 import com.biopatternsg.infrastructure.mapper.PathwayGraphMapper;
@@ -122,17 +123,8 @@ public class InferenceController {
         int objectsCount = (requestDTO.getAlignedObjects() != null) ? requestDTO.getAlignedObjects().size() : 0;
         log.info("Received request to find roles for pipeline: {} with {} aligned objects",
                 LogSanitizer.sanitize(requestDTO.getPipelineId()), objectsCount);
-        CompletableFuture.runAsync(() -> {
-            findRoles.execute(requestDTO.getPipelineId(), requestDTO.getAlignedObjects(), userId);
-            try {
-            } catch (Throwable t) {
-                log.error("Error executing findRoles asynchronously for pipeline: {}", LogSanitizer.sanitize(requestDTO.getPipelineId()), t);
-            }
-        }, executor).whenComplete((res, ex) -> {
-            if (ex != null) {
-                log.error("Unhandled async completion error in findRoles for pipeline: {}", LogSanitizer.sanitize(requestDTO.getPipelineId()), ex);
-            }
-        });
+        runAsyncSafely("findRoles", requestDTO.getPipelineId(),
+                () -> findRoles.execute(requestDTO.getPipelineId(), requestDTO.getAlignedObjects(), userId));
 
         return Response.accepted(Map.of(
                 "message", "Find roles process initiated",
@@ -180,18 +172,10 @@ public class InferenceController {
             @HeaderParam("x-user-id") String headerUser,
             @Valid PathwayInferenceRequestDTO request) {
         if (request == null || request.getPipelineId() == null || request.getPipelineId().isBlank()) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(PathwayInferenceResponseDTO.builder()
-                            .status("ERROR")
-                            .message("pipelineId is required")
-                            .build())
-                    .build();
+            return buildInferenceErrorResponse(Response.Status.BAD_REQUEST, null, "pipelineId is required");
         }
 
-        String effectiveUser = request.getUser();
-        if (effectiveUser == null || effectiveUser.isBlank()) {
-            effectiveUser = (headerUser != null && !headerUser.isBlank()) ? headerUser : "anonymous";
-        }
+        String effectiveUser = resolveEffectiveUser(request, headerUser);
 
         try {
             DynamicExecutionResult result = runPipelineInference.runPipelineInference(
@@ -211,22 +195,11 @@ public class InferenceController {
         } catch (IllegalArgumentException e) {
             log.warn("Invalid inference request for pipelineId {}: {}",
                     LogSanitizer.sanitize(request.getPipelineId()), LogSanitizer.sanitize(e.getMessage()));
-            return Response.status(Response.Status.NOT_FOUND)
-                    .entity(PathwayInferenceResponseDTO.builder()
-                            .status("ERROR")
-                            .pipelineId(request.getPipelineId())
-                            .message(e.getMessage())
-                            .build())
-                    .build();
+            return buildInferenceErrorResponse(Response.Status.NOT_FOUND, request.getPipelineId(), e.getMessage());
         } catch (Throwable t) {
             log.error("Error executing production pathway inference for pipelineId: {}", LogSanitizer.sanitize(request.getPipelineId()), t);
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(PathwayInferenceResponseDTO.builder()
-                            .status("ERROR")
-                            .pipelineId(request.getPipelineId())
-                            .message("Inference failed: " + t.getMessage())
-                            .build())
-                    .build();
+            return buildInferenceErrorResponse(Response.Status.INTERNAL_SERVER_ERROR, request.getPipelineId(),
+                    "Inference failed: " + t.getMessage());
         }
     }
 
@@ -291,13 +264,7 @@ public class InferenceController {
                         pipelineId, startObject, endObject, containsObject, length, search, favorite, page, size
                 ));
 
-        boolean hasNoDataAtAll = pageModel == null || (
-                pageModel.getTotalRawPathways() == 0
-                && pageModel.getTotalGroups() == 0
-                && (pageModel.getAvailableLengths() == null || pageModel.getAvailableLengths().isEmpty())
-                && (pageModel.getGroups() == null || pageModel.getGroups().isEmpty()));
-
-        if (hasNoDataAtAll) {
+        if (pageModel == null || pageModel.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("status", "NOT_FOUND", "message", "No pathways found for pipelineId: " + pipelineId))
                     .build();
@@ -305,16 +272,6 @@ public class InferenceController {
 
         GroupedPathwaysResponseDTO response = GroupedPathwayMapper.modelToResponse(pageModel);
         return Response.ok(response).build();
-    }
-
-    public Response getGroupedPathways(
-            String pipelineId,
-            String startObject,
-            String endObject,
-            String containsObject,
-            int page,
-            int size) {
-        return getGroupedPathways(pipelineId, startObject, endObject, containsObject, null, null, null, page, size);
     }
 
     @PUT
@@ -470,13 +427,7 @@ public class InferenceController {
         log.info("Received request to get biological objects for pipeline: {}", LogSanitizer.sanitize(pipelineId));
         List<BiologicalObject> domainList = getBiologicalObjects.execute(pipelineId);
         List<BiologicalObjectDTO> dtos = domainList.stream()
-                .map(bo -> new BiologicalObjectDTO(
-                        bo.name(),
-                        bo.synonyms(),
-                        bo.biotypes(),
-                        bo.meshRoles(),
-                        bo.roles()
-                ))
+                .map(BiologicalObjectMapper::modelToResponse)
                 .toList();
         return Response.ok(dtos).build();
     }
@@ -503,17 +454,8 @@ public class InferenceController {
                     .entity(Map.of("message", "Payload with roles map is required"))
                     .build();
         }
-        CompletableFuture.runAsync(() -> {
-            try {
-                updateBiologicalObjects.execute(pipelineId, requestDTO.roles(), userId);
-            } catch (Throwable t) {
-                log.error("Error executing updateBiologicalObjects asynchronously for pipeline: {}", LogSanitizer.sanitize(pipelineId), t);
-            }
-        }, executor).whenComplete((res, ex) -> {
-            if (ex != null) {
-                log.error("Unhandled async completion error in updateBiologicalObjects for pipeline: {}", LogSanitizer.sanitize(pipelineId), ex);
-            }
-        });
+        runAsyncSafely("updateBiologicalObjects", pipelineId,
+                () -> updateBiologicalObjects.execute(pipelineId, requestDTO.roles(), userId));
 
         return Response.accepted(Map.of(
                 "message", "Update biological objects roles initiated",
@@ -581,21 +523,49 @@ public class InferenceController {
         Boolean summarize = requestDTO != null ? requestDTO.summarizeKb() : null;
         Integer maxDepth = requestDTO != null ? requestDTO.maxDepth() : null;
 
-        CompletableFuture.runAsync(() -> {
-            try {
-                saveClosingObjects.execute(new SaveClosingObjectsCommand(pipelineId, closingObjects, summarize, maxDepth, userId));
-            } catch (Throwable t) {
-                log.error("Error executing saveClosingObjects asynchronously for pipeline: {}", LogSanitizer.sanitize(pipelineId), t);
-            }
-        }, executor).whenComplete((res, ex) -> {
-            if (ex != null) {
-                log.error("Unhandled async completion error in saveClosingObjects for pipeline: {}", LogSanitizer.sanitize(pipelineId), ex);
-            }
-        });
+        runAsyncSafely("saveClosingObjects", pipelineId,
+                () -> saveClosingObjects.execute(new SaveClosingObjectsCommand(pipelineId, closingObjects, summarize, maxDepth, userId)));
 
         return Response.accepted(Map.of(
                 "message", "Pathway inference process initiated",
                 "pipelineId", pipelineId
         )).build();
+    }
+
+    private void runAsyncSafely(String operation, String pipelineId, Runnable task) {
+        CompletableFuture.runAsync(() -> executeSafely(operation, pipelineId, task), executor)
+                .whenComplete((res, ex) -> logUnhandledAsyncError(operation, pipelineId, ex));
+    }
+
+    private void executeSafely(String operation, String pipelineId, Runnable task) {
+        try {
+            task.run();
+        } catch (Throwable t) {
+            log.error("Error executing {} asynchronously for pipeline: {}", operation, LogSanitizer.sanitize(pipelineId), t);
+        }
+    }
+
+    private void logUnhandledAsyncError(String operation, String pipelineId, Throwable ex) {
+        if (ex != null) {
+            log.error("Unhandled async completion error in {} for pipeline: {}", operation, LogSanitizer.sanitize(pipelineId), ex);
+        }
+    }
+
+    private String resolveEffectiveUser(PathwayInferenceRequestDTO request, String headerUser) {
+        String effectiveUser = request.getUser();
+        if (effectiveUser != null && !effectiveUser.isBlank()) {
+            return effectiveUser;
+        }
+        return (headerUser != null && !headerUser.isBlank()) ? headerUser : "anonymous";
+    }
+
+    private Response buildInferenceErrorResponse(Response.Status status, String pipelineId, String message) {
+        return Response.status(status)
+                .entity(PathwayInferenceResponseDTO.builder()
+                        .status("ERROR")
+                        .pipelineId(pipelineId)
+                        .message(message)
+                        .build())
+                .build();
     }
 }
