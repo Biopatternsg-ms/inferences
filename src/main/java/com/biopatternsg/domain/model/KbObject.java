@@ -26,14 +26,30 @@ public record KbObject(
         String name,
         List<String> synonyms,
         List<String> biotypes,
-        List<String> roles
+        List<String> meshRoles,
+        List<String> confirmedRoles
 ) {
-    public KbObject(String name, List<String> synonyms, List<String> biotypes, List<String> roles) {
-        this(null, name, synonyms, biotypes, roles);
+    public KbObject(String name, List<String> synonyms, List<String> biotypes,
+                    List<String> meshRoles, List<String> confirmedRoles) {
+        this(null, name, synonyms, biotypes, meshRoles, confirmedRoles);
     }
 
     public KbObject(String name, List<String> synonyms, List<String> biotypes) {
-        this(null, name, synonyms, biotypes, Collections.emptyList());
+        this(null, name, synonyms, biotypes, Collections.emptyList(), Collections.emptyList());
+    }
+
+    /**
+     * Resolves active biological roles using {@code confirmedRoles} as source of truth,
+     * falling back to {@code meshRoles} when {@code confirmedRoles} is null or empty.
+     */
+    public List<String> resolveActiveRoles() {
+        if (confirmedRoles != null && !confirmedRoles.isEmpty()) {
+            return confirmedRoles;
+        }
+        if (meshRoles != null && !meshRoles.isEmpty()) {
+            return meshRoles;
+        }
+        return Collections.emptyList();
     }
 
     public String getName() {
@@ -48,8 +64,12 @@ public record KbObject(
         return biotypes();
     }
 
-    public List<String> getRoles() {
-        return roles();
+    public List<String> getMeshRoles() {
+        return meshRoles();
+    }
+
+    public List<String> getConfirmedRoles() {
+        return confirmedRoles();
     }
 
     public String getPipelineId() {

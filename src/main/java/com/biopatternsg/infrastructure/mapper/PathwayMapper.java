@@ -181,7 +181,8 @@ public final class PathwayMapper {
                 .name(entity.getName())
                 .synonyms(entity.getSynonyms() != null ? entity.getSynonyms() : new ArrayList<>())
                 .biotypes(entity.getBiotypes() != null ? entity.getBiotypes() : new ArrayList<>())
-                .roles(entity.getRoles() != null ? entity.getRoles() : new ArrayList<>())
+                .meshRoles(entity.getMeshRoles() != null ? entity.getMeshRoles() : new ArrayList<>())
+                .confirmedRoles(entity.getConfirmedRoles() != null ? entity.getConfirmedRoles() : new ArrayList<>())
                 .build();
     }
 

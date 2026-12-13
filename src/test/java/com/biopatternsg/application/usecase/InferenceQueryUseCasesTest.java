@@ -43,7 +43,7 @@ class InferenceQueryUseCasesTest {
         sampleInference = Inference.builder()
                 .id("60c72b2f9b1d8b2bad000001")
                 .pipelineId("pipeline-123")
-                .restrictionLevel("RESTRICTED")
+                .maxDepth(10)
                 .build();
     }
 
@@ -55,7 +55,8 @@ class InferenceQueryUseCasesTest {
         Optional<Inference> result = useCase.execute("pipeline-123");
 
         assertTrue(result.isPresent());
-        assertEquals("RESTRICTED", result.get().getRestrictionLevel());
+        assertEquals("pipeline-123", result.get().getPipelineId());
+        assertEquals(10, result.get().getMaxDepth());
     }
 
     @Test

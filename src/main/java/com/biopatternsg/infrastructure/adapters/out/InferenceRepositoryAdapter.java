@@ -35,9 +35,6 @@ public class InferenceRepositoryAdapter implements InferenceRepository, PanacheM
     public Inference save(Inference inference) {
         InferenceCollection existing = find("pipelineId", inference.getPipelineId()).firstResult();
         if (existing != null) {
-            if (inference.getRestrictionLevel() != null) {
-                existing.setRestrictionLevel(inference.getRestrictionLevel());
-            }
             if (inference.getSummarizeKb() != null) {
                 existing.setSummarizeKb(inference.getSummarizeKb());
             } else if (existing.getSummarizeKb() == null) {
@@ -47,9 +44,6 @@ public class InferenceRepositoryAdapter implements InferenceRepository, PanacheM
                 existing.setMaxDepth(inference.getMaxDepth());
             } else if (existing.getMaxDepth() == null || existing.getMaxDepth() <= 0) {
                 existing.setMaxDepth(10);
-            }
-            if (inference.getRoles() != null) {
-                existing.setRoles(inference.getRoles());
             }
             if (inference.getClosingObjects() != null) {
                 existing.setClosingObjects(inference.getClosingObjects());

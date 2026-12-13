@@ -231,13 +231,16 @@ class PathwayMapperTest {
         kbObj.setName("IRF7");
         kbObj.setSynonyms(List.of("IRF-7"));
         kbObj.setBiotypes(List.of("protein"));
-        kbObj.setRoles(List.of("protein", "transcription_factor"));
+        kbObj.setMeshRoles(List.of("protein"));
+        kbObj.setConfirmedRoles(List.of("protein", "transcription_factor"));
 
         KbObject objModel = PathwayMapper.kbObjectCollectionToModel(kbObj);
         assertNotNull(objModel);
         assertEquals("pipe-1", objModel.getPipelineId());
         assertEquals("IRF7", objModel.getName());
-        assertEquals(2, objModel.getRoles().size());
+        assertEquals(1, objModel.getMeshRoles().size());
+        assertEquals(2, objModel.getConfirmedRoles().size());
+        assertEquals(List.of("protein", "transcription_factor"), objModel.resolveActiveRoles());
     }
 
     @Test

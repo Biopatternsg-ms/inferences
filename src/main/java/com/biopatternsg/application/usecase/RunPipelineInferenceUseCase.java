@@ -216,18 +216,13 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
                 : DEFAULT_MAX_DEPTH;
         int effectiveMaxDepth = command.maxDepth() != null && command.maxDepth() > 0 ? command.maxDepth() : configuredMaxDepth;
 
-        List<KbObject> objects = resolveBiologicalObjects(inference, pipelineId);
+        List<KbObject> objects = resolveBiologicalObjects(pipelineId);
         if (objects.isEmpty()) {
             throw new IllegalArgumentException("No biological objects found in knowledge base for pipelineId: " + pipelineId);
         }
 
-        String restrictionLevel = inference.getRestrictionLevel() != null ? inference.getRestrictionLevel() : "UNRESTRICTED";
-        List<String> targetObjects = !command.restrictedObjects().isEmpty()
-                ? command.restrictedObjects()
-                : objects.stream().map(KbObject::getName).toList();
-
-        List<PathwayEvent> events = knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(
-                pipelineId, restrictionLevel, targetObjects);
+        List<PathwayEvent> allEvents = knowledgeBaseRepository.findEventsByPipelineId(pipelineId);
+        List<PathwayEvent> events = filterEventsByRestrictedObjects(allEvents, command.restrictedObjects());
         if (events == null || events.isEmpty()) {
             throw new IllegalArgumentException("No biological events found in knowledge base for pipelineId: " + pipelineId);
         }
@@ -243,8 +238,8 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         List<String> effectiveEndFirstRoles = resolveOrDefault(inference.getEndFirstRoles(), List.of("protein"));
         List<String> effectiveEndSecondRoles = resolveOrDefault(inference.getEndSecondRoles(), List.of("protein"));
 
-        log.info("[STEP 1/7 - KB LOAD] [pipelineId={}] Starting production inference: user={}, restrictionLevel={}, objects={}, events={}, closingObjects={}, summarizeKb={}, maxDepth={}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
-                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(command.user()), LogSanitizer.sanitize(restrictionLevel),
+        log.info("[STEP 1/7 - KB LOAD] [pipelineId={}] Starting production inference: user={}, objects={}, events={}, closingObjects={}, summarizeKb={}, maxDepth={}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(command.user()),
                 objects.size(), events.size(), effectiveClosing.size(), effectiveSummarizeKb, effectiveMaxDepth,
                 LogSanitizer.sanitize(effectiveStartFirstRoles), LogSanitizer.sanitize(effectiveStartSecondRoles),
                 LogSanitizer.sanitize(effectiveIntermediateFirstRoles), LogSanitizer.sanitize(effectiveIntermediateSecondRoles),
@@ -328,10 +323,10 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
                 String name = normalizeObjectName(obj.getName());
                 String escapedName = escapePrologAtom(name);
                 allObjectNames.add(name);
-                primaryRoleMap.put(name, resolvePrimaryRole(obj.getRoles()));
+                List<String> activeRoles = obj.resolveActiveRoles();
+                primaryRoleMap.put(name, resolvePrimaryRole(activeRoles));
 
-                List<String> roles = obj.getRoles() != null ? obj.getRoles() : List.of();
-                for (String r : roles) {
+                for (String r : activeRoles) {
                     String pred = toPrologRolePredicate(r);
                     if (pred != null && !"protein".equals(pred)) {
                         objectsPl.append(pred).append("('").append(escapedName).append("').\n");
@@ -713,20 +708,37 @@ public class RunPipelineInferenceUseCase implements RunPipelineInference {
         return domainPathways;
     }
 
-    private List<KbObject> resolveBiologicalObjects(Inference inference, String pipelineId) {
-        Map<String, List<String>> rolesMap = inference.getRoles();
-        if (rolesMap == null || rolesMap.isEmpty()) {
-            throw new IllegalArgumentException("No biological objects with roles found in inferences collection for pipelineId: " + pipelineId);
+    private List<KbObject> resolveBiologicalObjects(String pipelineId) {
+        List<KbObject> kbObjects = knowledgeBaseRepository.findObjectsByPipelineId(pipelineId);
+        if (kbObjects == null || kbObjects.isEmpty()) {
+            throw new IllegalArgumentException("No biological objects found in knowledge base for pipelineId: " + pipelineId);
         }
-        log.info("Loaded {} biological objects with roles strictly from inferences collection for pipelineId: {}",
-                rolesMap.size(), LogSanitizer.sanitize(pipelineId));
-        return rolesMap.entrySet().stream()
-                .filter(e -> e.getKey() != null && !e.getKey().isBlank())
-                .map(e -> KbObject.builder()
-                        .pipelineId(pipelineId)
-                        .name(e.getKey().trim())
-                        .roles(e.getValue() != null ? e.getValue() : List.of())
-                        .build())
+        log.info("Loaded {} biological objects from knowledge base for pipelineId: {}",
+                kbObjects.size(), LogSanitizer.sanitize(pipelineId));
+        return kbObjects.stream()
+                .filter(obj -> obj != null && obj.getName() != null && !obj.getName().isBlank())
+                .toList();
+    }
+
+    private static List<PathwayEvent> filterEventsByRestrictedObjects(
+            List<PathwayEvent> events,
+            List<String> restrictedObjects) {
+        if (events == null || events.isEmpty() || restrictedObjects == null || restrictedObjects.isEmpty()) {
+            return events;
+        }
+        Set<String> allowed = new HashSet<>();
+        for (String name : restrictedObjects) {
+            if (name != null && !name.isBlank()) {
+                allowed.add(name.trim().toUpperCase());
+            }
+        }
+        if (allowed.isEmpty()) {
+            return events;
+        }
+        return events.stream()
+                .filter(ev -> ev != null
+                        && ((ev.getFirst() != null && allowed.contains(ev.getFirst().trim().toUpperCase()))
+                        || (ev.getSecond() != null && allowed.contains(ev.getSecond().trim().toUpperCase()))))
                 .toList();
     }
 

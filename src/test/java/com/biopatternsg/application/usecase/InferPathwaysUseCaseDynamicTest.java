@@ -114,9 +114,9 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should execute dynamic inference in RAM-disk and build pathways and graph")
     void shouldExecuteDynamicInferenceInRamDisk() {
         List<KbObject> objects = List.of(
-                KbObject.builder().name("IFNA1").roles(List.of("ligand", "protein")).build(),
-                KbObject.builder().name("IRF7").roles(List.of("protein", "transcription_factor")).build(),
-                KbObject.builder().name("IRF3").roles(List.of("transcription_factor", "protein")).build()
+                KbObject.builder().name("IFNA1").confirmedRoles(List.of("ligand", "protein")).build(),
+                KbObject.builder().name("IRF7").meshRoles(List.of("protein", "transcription_factor")).confirmedRoles(List.of()).build(),
+                KbObject.builder().name("IRF3").confirmedRoles(List.of("transcription_factor", "protein")).build()
         );
 
         List<PathwayEvent> events = List.of(
@@ -178,10 +178,10 @@ class InferPathwaysUseCaseDynamicTest {
         List<KbObject> objects = new ArrayList<>();
         List<PathwayEvent> events = new ArrayList<>();
 
-        objects.add(KbObject.builder().name("LIG1").roles(List.of("ligand", "protein")).build());
+        objects.add(KbObject.builder().name("LIG1").confirmedRoles(List.of("ligand", "protein")).build());
         for (int i = 1; i <= 15; i++) {
             String pName = "PROT_" + i;
-            objects.add(KbObject.builder().name(pName).roles(List.of("protein")).build());
+            objects.add(KbObject.builder().name(pName).confirmedRoles(List.of("protein")).build());
             events.add(new PathwayEvent("LIG1", "association", pName));
             for (int j = 1; j <= 15; j++) {
                 if (i != j) {
@@ -224,10 +224,12 @@ class InferPathwaysUseCaseDynamicTest {
     void shouldThrowWhenNoEventsFoundInKnowledgeBase() {
         Inference inference = Inference.builder()
                 .pipelineId("empty-pipe")
-                .roles(Map.of("A", List.of("protein")))
                 .build();
         when(inferenceRepository.findByPipelineId("empty-pipe")).thenReturn(Optional.of(inference));
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq("empty-pipe"), any(), any()))
+        when(knowledgeBaseRepository.findObjectsByPipelineId("empty-pipe")).thenReturn(List.of(
+                KbObject.builder().pipelineId("empty-pipe").name("A").confirmedRoles(List.of("protein")).build()
+        ));
+        when(knowledgeBaseRepository.findEventsByPipelineId("empty-pipe"))
                 .thenReturn(Collections.emptyList());
 
         assertThrows(IllegalArgumentException.class, () ->
@@ -253,17 +255,17 @@ class InferPathwaysUseCaseDynamicTest {
                 PathwayEvent.builder().id("ev-id-2").first("IRF7").relation("bind").second("IRF3").build()
         );
 
-        Map<String, List<String>> rolesMap = Map.of(
-                "IFNA1", List.of("ligand"),
-                "IRF7", List.of("protein"),
-                "IRF3", List.of("transcription_factor")
+        List<KbObject> kbObjects = List.of(
+                KbObject.builder().pipelineId(pipeId).name("IFNA1").confirmedRoles(List.of("ligand")).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF7").meshRoles(List.of("protein")).confirmedRoles(List.of()).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF3").confirmedRoles(List.of("transcription_factor")).build()
         );
         Inference inference = Inference.builder()
                 .pipelineId(pipeId)
-                .roles(rolesMap)
                 .build();
 
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), any(), any())).thenReturn(events);
+        when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
+        when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
 
         DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
@@ -293,7 +295,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(pathwayRepository.findGraphByPipelineId("test-pipe")).thenReturn(java.util.Optional.of(graph));
         when(pathwayRepository.findGraphByPipelineId("unknown")).thenReturn(java.util.Optional.empty());
 
-        GetPathwayGraphUseCase graphUseCase = new GetPathwayGraphUseCase(pathwayRepository, inferenceRepository);
+        GetPathwayGraphUseCase graphUseCase = new GetPathwayGraphUseCase(pathwayRepository, knowledgeBaseRepository);
         assertTrue(graphUseCase.getPathwayGraph("test-pipe").isPresent());
         assertEquals("test-pipe", graphUseCase.getPathwayGraph("test-pipe").get().getPipelineId());
         assertTrue(graphUseCase.getPathwayGraph("unknown").isEmpty());
@@ -309,7 +311,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(pathwayRepository.countByPipelineId("test-pipe")).thenReturn(42L);
         when(pathwayRepository.deleteByPipelineId("test-pipe")).thenReturn(42L);
 
-        GetPathwaysUseCase getPathwaysUseCase = new GetPathwaysUseCase(pathwayRepository, inferenceRepository);
+        GetPathwaysUseCase getPathwaysUseCase = new GetPathwaysUseCase(pathwayRepository, knowledgeBaseRepository);
         DeletePathwaysUseCase deletePathwaysUseCase = new DeletePathwaysUseCase(pathwayRepository);
         List<BiologicalPathway> res = getPathwaysUseCase.getPathways(
                 new PathwayFilterQuery("test-pipe", "IFNA1", "IRF3", null, 0, 10));
@@ -324,8 +326,8 @@ class InferPathwaysUseCaseDynamicTest {
     }
 
     @Test
-    @DisplayName("Should run pipeline inference loading objects with roles from inferences collection")
-    void shouldRunPipelineInferenceLoadingObjectsFromInferencesCollection() {
+    @DisplayName("Should run pipeline inference loading objects with confirmedRoles and meshRoles fallback from KnowledgeBaseRepository")
+    void shouldRunPipelineInferenceLoadingObjectsFromKnowledgeBase() {
         RunPipelineInferenceUseCase useCaseWithInferenceRepo = new RunPipelineInferenceUseCase(
                 prologExecutionPort,
                 pathwayRepository,
@@ -335,15 +337,14 @@ class InferPathwaysUseCaseDynamicTest {
                 180
         );
 
-        String pipeId = "prod-pipe-inferences-roles";
-        Map<String, List<String>> rolesMap = Map.of(
-                "IFNA1", List.of("ligand"),
-                "IRF7", List.of("protein"),
-                "IRF3", List.of("transcription_factor")
+        String pipeId = "prod-pipe-kb-roles";
+        List<KbObject> kbObjects = List.of(
+                KbObject.builder().pipelineId(pipeId).name("IFNA1").meshRoles(List.of("protein")).confirmedRoles(List.of("ligand")).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF7").meshRoles(List.of("protein")).confirmedRoles(List.of()).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF3").confirmedRoles(List.of("transcription_factor")).build()
         );
         Inference inference = Inference.builder()
                 .pipelineId(pipeId)
-                .roles(rolesMap)
                 .build();
 
         List<PathwayEvent> events = List.of(
@@ -352,7 +353,8 @@ class InferPathwaysUseCaseDynamicTest {
         );
 
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), any(), any())).thenReturn(events);
+        when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
+        when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
 
         DynamicExecutionResult result = useCaseWithInferenceRepo.runPipelineInference(new PipelineInferenceCommand(
                 pipeId,
@@ -372,19 +374,21 @@ class InferPathwaysUseCaseDynamicTest {
     }
 
     @Test
-    @DisplayName("Should pass restrictionLevel from inference and aligned objects to KnowledgeBaseRepository")
-    void shouldPassRestrictionLevelAndAlignedObjectsToKnowledgeBaseRepository() {
-        String pipeId = "pipe-restricted-events";
+    @DisplayName("Should consume all pipeline events from KnowledgeBaseRepository without restrictionLevel")
+    void shouldConsumeEventsFromKnowledgeBaseWithoutRestrictionLevel() {
+        String pipeId = "pipe-unrestricted-events";
         Inference inference = Inference.builder()
                 .pipelineId(pipeId)
-                .restrictionLevel("RESTRICTED")
-                .roles(Map.of("IFNA1", List.of("ligand"), "IRF3", List.of("transcription_factor")))
                 .build();
+        List<KbObject> kbObjects = List.of(
+                KbObject.builder().pipelineId(pipeId).name("IFNA1").confirmedRoles(List.of("ligand")).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF3").confirmedRoles(List.of("transcription_factor")).build()
+        );
         List<PathwayEvent> events = List.of(new PathwayEvent("IFNA1", "association", "IRF3"));
 
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), eq("RESTRICTED"), any()))
-                .thenReturn(events);
+        when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
+        when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
 
         DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
                 pipeId,
@@ -396,16 +400,16 @@ class InferPathwaysUseCaseDynamicTest {
         ));
 
         assertNotNull(result);
-        verify(knowledgeBaseRepository).findEventsByPipelineIdAndRestriction(eq(pipeId), eq("RESTRICTED"), any());
+        verify(knowledgeBaseRepository).findEventsByPipelineId(pipeId);
     }
 
     @Test
     @DisplayName("Should handle object names with escaped single quotes, apostrophes, double quotes, and commas without JsonParseException")
     void shouldHandleSpecialCharactersInObjectNames() {
         List<KbObject> objects = List.of(
-                KbObject.builder().name("5\\'UTR-ligand").roles(List.of("ligand")).build(),
-                KbObject.builder().name("1,25-dihydroxyvitamin D").roles(List.of("protein")).build(),
-                KbObject.builder().name("Kaposi's \"receptor\"").roles(List.of("transcription_factor")).build()
+                KbObject.builder().name("5\\'UTR-ligand").confirmedRoles(List.of("ligand")).build(),
+                KbObject.builder().name("1,25-dihydroxyvitamin D").confirmedRoles(List.of("protein")).build(),
+                KbObject.builder().name("Kaposi's \"receptor\"").confirmedRoles(List.of("transcription_factor")).build()
         );
 
         List<PathwayEvent> events = List.of(
@@ -452,9 +456,9 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should infer pathways using configurable startFirstRoles and startSecondRoles")
     void shouldInferPathwaysWithCustomStartRoles() {
         List<KbObject> objects = List.of(
-                KbObject.builder().name("TF_START").roles(List.of("transcription_factor")).build(),
-                KbObject.builder().name("REC_MID").roles(List.of("receptor")).build(),
-                KbObject.builder().name("ENZ_END").roles(List.of("enzyme")).build()
+                KbObject.builder().name("TF_START").confirmedRoles(List.of("transcription_factor")).build(),
+                KbObject.builder().name("REC_MID").confirmedRoles(List.of("receptor")).build(),
+                KbObject.builder().name("ENZ_END").confirmedRoles(List.of("enzyme")).build()
         );
 
         List<PathwayEvent> events = List.of(

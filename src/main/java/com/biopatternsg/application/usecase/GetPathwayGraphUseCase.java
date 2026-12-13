@@ -18,7 +18,7 @@ package com.biopatternsg.application.usecase;
 import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.port.in.GetPathwayGraph;
-import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +33,7 @@ import java.util.Optional;
 public class GetPathwayGraphUseCase implements GetPathwayGraph {
 
     private final PathwayRepository pathwayRepository;
-    private final InferenceRepository inferenceRepository;
+    private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     @Override
     public Optional<PathwayGraph> getPathwayGraph(String pipelineId) {
@@ -45,7 +45,7 @@ public class GetPathwayGraphUseCase implements GetPathwayGraph {
         }
         Optional<PathwayGraph> graphOpt = pathwayRepository.findGraphByPipelineId(pipelineId);
         graphOpt.ifPresent(graph -> PathwayRoleEnricher.enrichGraphNodesRoles(
-                graph, PathwayRoleEnricher.resolveConfiguredRoleMap(pipelineId, inferenceRepository)));
+                graph, PathwayRoleEnricher.resolveConfiguredRoleMap(pipelineId, knowledgeBaseRepository)));
         return graphOpt;
     }
 }

@@ -81,7 +81,6 @@ class SaveClosingObjectsUseCaseTest {
         List<String> closing = List.of("IRF3", "IRF7");
         Inference inference = Inference.builder()
                 .pipelineId(pipeId)
-                .restrictionLevel("RESTRICTED")
                 .build();
 
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));

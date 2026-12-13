@@ -8,15 +8,16 @@
 
 - **Inbound Port**: `com.biopatternsg.domain.port.in.GetClosingObjects`
   - `execute(String pipelineId)` → `List<String>`
-- **Outbound Port**:
+- **Outbound Ports**:
   - `com.biopatternsg.domain.port.out.repositories.InferenceRepository`
+  - `com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository`
 - **Application Services**: None
 
 ## 3. Execution Flow
 
 1. Return `Collections.emptyList()` if `pipelineId` is null or blank.
-2. Query `InferenceRepository.findByPipelineId(pipelineId)`.
-3. Map `Inference::getClosingObjects` and return `Collections.emptyList()` if absent.
+2. Query `InferenceRepository.findByPipelineId(pipelineId)` to obtain saved `closingObjects`.
+3. Query `KnowledgeBaseRepository.findObjectsByPipelineId(pipelineId)` in read-only mode and filter saved `closingObjects` to keep only those present in `kb_objects` with non-empty active roles (`confirmedRoles`, fallback `meshRoles`).
 
 ## 4. Sequence Diagram
 

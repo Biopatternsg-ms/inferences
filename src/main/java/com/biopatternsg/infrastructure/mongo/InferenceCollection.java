@@ -22,7 +22,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.util.List;
-import java.util.Map;
 
 @Getter
 @Setter
@@ -30,10 +29,8 @@ import java.util.Map;
 @MongoEntity(collection = "inferences")
 public class InferenceCollection extends PanacheMongoEntity {
     private String pipelineId;
-    private String restrictionLevel;
     private Boolean summarizeKb;
     private Integer maxDepth;
-    private Map<String, List<String>> roles;
     private List<String> closingObjects;
     private List<String> startFirstRoles;
     private List<String> startSecondRoles;

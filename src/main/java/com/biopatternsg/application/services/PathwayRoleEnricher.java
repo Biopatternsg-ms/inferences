@@ -18,19 +18,18 @@ package com.biopatternsg.application.services;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwayObject;
-import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
-import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
- * Shared stateless helper for resolving configured biological object roles and enriching query results.
+ * Shared stateless helper for resolving curated biological object roles and enriching query results.
  */
 public final class PathwayRoleEnricher {
 
@@ -40,24 +39,22 @@ public final class PathwayRoleEnricher {
 
     public static Map<String, String> resolveConfiguredRoleMap(
             String pipelineId,
-            InferenceRepository inferenceRepository) {
-        if (pipelineId == null || pipelineId.isBlank() || inferenceRepository == null) {
+            KnowledgeBaseRepository knowledgeBaseRepository) {
+        if (pipelineId == null || pipelineId.isBlank() || knowledgeBaseRepository == null) {
             return Collections.emptyMap();
         }
-        Optional<Inference> inferenceOpt = inferenceRepository.findByPipelineId(pipelineId);
-        if (inferenceOpt.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<String, List<String>> roles = inferenceOpt.get().getRoles();
-        if (roles == null || roles.isEmpty()) {
+        List<KbObject> objects = knowledgeBaseRepository.findObjectsByPipelineId(pipelineId);
+        if (objects == null || objects.isEmpty()) {
             return Collections.emptyMap();
         }
         Map<String, String> roleMap = new LinkedHashMap<>();
-        for (Map.Entry<String, List<String>> entry : roles.entrySet()) {
-            String name = entry.getKey();
-            List<String> roleList = entry.getValue();
-            if (name != null && !name.isBlank() && roleList != null && !roleList.isEmpty()) {
-                roleMap.put(name, resolvePrimaryRole(roleList));
+        for (KbObject obj : objects) {
+            if (obj == null || obj.getName() == null || obj.getName().isBlank()) {
+                continue;
+            }
+            List<String> activeRoles = obj.resolveActiveRoles();
+            if (!activeRoles.isEmpty()) {
+                roleMap.put(obj.getName(), resolvePrimaryRole(activeRoles));
             }
         }
         return roleMap;

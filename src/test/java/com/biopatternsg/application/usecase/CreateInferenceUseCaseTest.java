@@ -33,8 +33,10 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,27 +58,24 @@ class CreateInferenceUseCaseTest {
         sampleInference = Inference.builder()
                 .id("60c72b2f9b1d8b2bad000001")
                 .pipelineId("pipeline-123")
-                .restrictionLevel("RESTRICTED")
                 .summarizeKb(true)
-                .maxDepth(5)
+                .maxDepth(10)
                 .build();
     }
 
     @Test
-    @DisplayName("execute saves inference configuration with defaults and updates CONFIGURE_INFERENCES step")
+    @DisplayName("execute saves inference configuration with defaults and reports 8 inference metrics")
     void testCreateInference() {
         when(inferenceRepository.save(any(Inference.class))).thenReturn(sampleInference);
 
         Inference input = Inference.builder()
                 .pipelineId("pipeline-123")
-                .restrictionLevel("RESTRICTED")
                 .build();
 
         Inference created = createInferenceUseCase.execute(input, "user-123");
 
         assertNotNull(created);
         assertEquals("pipeline-123", created.getPipelineId());
-        assertEquals("RESTRICTED", created.getRestrictionLevel());
         assertEquals(Boolean.TRUE, input.getSummarizeKb());
         assertEquals(10, input.getMaxDepth());
         assertEquals(List.of("LIGAND"), input.getStartFirstRoles());
@@ -88,7 +87,6 @@ class CreateInferenceUseCaseTest {
         verify(inferenceRepository).save(any(Inference.class));
 
         Map<String, String> expectedMetrics = new LinkedHashMap<>();
-        expectedMetrics.put("Restriction Level", "RESTRICTED");
         expectedMetrics.put("Summarize KB", "true");
         expectedMetrics.put("Max Depth", "10");
         expectedMetrics.put("Start First Roles", "LIGAND");
@@ -105,5 +103,16 @@ class CreateInferenceUseCaseTest {
                 "user-123",
                 expectedMetrics
         ));
+    }
+
+    @Test
+    @DisplayName("execute rejects maxDepth outside 1..20 range")
+    void testCreateInferenceRejectsInvalidMaxDepth() {
+        Inference belowMin = Inference.builder().pipelineId("pipeline-123").maxDepth(0).build();
+        Inference aboveMax = Inference.builder().pipelineId("pipeline-123").maxDepth(21).build();
+
+        assertThrows(IllegalArgumentException.class, () -> createInferenceUseCase.execute(belowMin, "user-123"));
+        assertThrows(IllegalArgumentException.class, () -> createInferenceUseCase.execute(aboveMax, "user-123"));
+        verifyNoInteractions(inferenceRepository, configAndControlRepository);
     }
 }

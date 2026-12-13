@@ -20,12 +20,12 @@ import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwayObject;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
 import com.biopatternsg.domain.model.GroupedPathwaysQuery;
-import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
-import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,21 +49,21 @@ class PathwayQueryAndManagementUseCasesTest {
     @Mock
     private PathwayRepository pathwayRepository;
     @Mock
-    private InferenceRepository inferenceRepository;
+    private KnowledgeBaseRepository knowledgeBaseRepository;
     @Mock
     private PrologExecutionPort prologExecutionPort;
 
     @Test
-    void getPathwaysShouldEnrichRolesAndCount() {
-        GetPathwaysUseCase useCase = new GetPathwaysUseCase(pathwayRepository, inferenceRepository);
+    void getPathwaysShouldEnrichRolesFromConfirmedRolesAndCount() {
+        GetPathwaysUseCase useCase = new GetPathwaysUseCase(pathwayRepository, knowledgeBaseRepository);
         BiologicalPathway pw = BiologicalPathway.builder()
                 .pipelineId("p-1")
                 .objects(List.of(new PathwayObject("IL6", "protein")))
                 .build();
         when(pathwayRepository.findByPipelineId(new PathwayFilterQuery("p-1", null, null, null, 0, 10))).thenReturn(List.of(pw));
         when(pathwayRepository.countByPipelineId("p-1")).thenReturn(1L);
-        when(inferenceRepository.findByPipelineId("p-1")).thenReturn(Optional.of(
-                Inference.builder().pipelineId("p-1").roles(Map.of("IL6", List.of("ligand"))).build()
+        when(knowledgeBaseRepository.findObjectsByPipelineId("p-1")).thenReturn(List.of(
+                KbObject.builder().pipelineId("p-1").name("IL6").meshRoles(List.of("protein")).confirmedRoles(List.of("ligand")).build()
         ));
 
         List<BiologicalPathway> result = useCase.getPathways(new PathwayFilterQuery("p-1", null, null, null, 0, 10));
@@ -74,22 +75,21 @@ class PathwayQueryAndManagementUseCasesTest {
     }
 
     @Test
-    void getGroupedPathwaysShouldReturnPagedAndEnrichedResults() {
-        GetGroupedPathwaysUseCase useCase = new GetGroupedPathwaysUseCase(pathwayRepository, inferenceRepository);
+    void getGroupedPathwaysShouldReturnPagedAndEnrichedResultsWithMeshFallback() {
+        GetGroupedPathwaysUseCase useCase = new GetGroupedPathwaysUseCase(pathwayRepository, knowledgeBaseRepository);
         GroupedPathway group = GroupedPathway.builder()
                 .groupId("IL6->STAT3")
                 .objects(List.of(new GroupedPathwayObject("IL6", "protein", 1)))
                 .build();
         GroupedPathwaysQuery query = new GroupedPathwaysQuery("p-1", null, null, null, null, null, null, 0, 20);
         when(pathwayRepository.countGroupedByPipelineId(query)).thenReturn(1L);
-        when(pathwayRepository.findGroupedByPipelineId(query))
-                .thenReturn(List.of(group));
+        when(pathwayRepository.findGroupedByPipelineId(query)).thenReturn(List.of(group));
         when(pathwayRepository.findDistinctGroupedLengthsByPipelineId("p-1")).thenReturn(List.of(1));
         when(pathwayRepository.findDistinctGroupedStartObjectsByPipelineId("p-1")).thenReturn(List.of("IL6"));
         when(pathwayRepository.findDistinctGroupedEndObjectsByPipelineId("p-1")).thenReturn(List.of("STAT3"));
         when(pathwayRepository.countByPipelineId("p-1")).thenReturn(3L);
-        when(inferenceRepository.findByPipelineId("p-1")).thenReturn(Optional.of(
-                Inference.builder().pipelineId("p-1").roles(Map.of("IL6", List.of("ligand"))).build()
+        when(knowledgeBaseRepository.findObjectsByPipelineId("p-1")).thenReturn(List.of(
+                KbObject.builder().pipelineId("p-1").name("IL6").meshRoles(List.of("ligand")).confirmedRoles(List.of()).build()
         ));
 
         GroupedPathwaysPage page = useCase.getGroupedPathways(query);
@@ -111,15 +111,15 @@ class PathwayQueryAndManagementUseCasesTest {
     }
 
     @Test
-    void getPathwayGraphShouldEnrichNodes() {
-        GetPathwayGraphUseCase useCase = new GetPathwayGraphUseCase(pathwayRepository, inferenceRepository);
+    void getPathwayGraphShouldEnrichNodesFromConfirmedRoles() {
+        GetPathwayGraphUseCase useCase = new GetPathwayGraphUseCase(pathwayRepository, knowledgeBaseRepository);
         PathwayGraph graph = PathwayGraph.builder()
                 .pipelineId("p-1")
                 .nodes(List.of(new PathwayObject("STAT3", "protein")))
                 .build();
         when(pathwayRepository.findGraphByPipelineId("p-1")).thenReturn(Optional.of(graph));
-        when(inferenceRepository.findByPipelineId("p-1")).thenReturn(Optional.of(
-                Inference.builder().pipelineId("p-1").roles(Map.of("STAT3", List.of("tf"))).build()
+        when(knowledgeBaseRepository.findObjectsByPipelineId("p-1")).thenReturn(List.of(
+                KbObject.builder().pipelineId("p-1").name("STAT3").meshRoles(List.of("protein")).confirmedRoles(List.of("tf")).build()
         ));
 
         Optional<PathwayGraph> result = useCase.getPathwayGraph("p-1");
@@ -129,12 +129,13 @@ class PathwayQueryAndManagementUseCasesTest {
     }
 
     @Test
-    void deletePathwaysShouldDelegateOrReturnZeroOnBlank() {
+    void deletePathwaysShouldDelegateWithoutTouchingKnowledgeBase() {
         DeletePathwaysUseCase useCase = new DeletePathwaysUseCase(pathwayRepository);
         when(pathwayRepository.deleteByPipelineId("p-1")).thenReturn(5L);
 
         assertEquals(5L, useCase.deletePathways("p-1"));
         assertEquals(0L, useCase.deletePathways(" "));
+        verifyNoInteractions(knowledgeBaseRepository);
     }
 
     @Test

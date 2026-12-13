@@ -10,13 +10,11 @@
 
 ## 1. Propósito del Servicio
 
-`inferences` es el microservicio encargado de la **configuración de inferencias, evaluación y edición de roles biológicos vía ontologías MeSH, selección de objetos de cierre (*closing objects*) y ejecución concurrente del motor lógico SWI-Prolog para descubrir, agrupar y consolidar rutas biológicas (*pathways*)** dentro del ecosistema **BioPatternsG**. Sus responsabilidades principales incluyen:
+`inferences` es el microservicio encargado de la **configuración de parámetros de inferencia, selección de objetos de cierre (*closing objects*) y ejecución concurrente del motor lógico SWI-Prolog para descubrir, agrupar y consolidar rutas biológicas (*pathways*)** dentro del ecosistema **BioPatternsG**, consumiendo la Base de Conocimiento curada (`kb_objects` / `kb_events`) desde `pubmed-integration` en modo solo-lectura (ADR-001). Sus responsabilidades principales incluyen:
 
-1. **Configuración de Inferencias (`CONFIGURE_INFERENCES`):** Persiste y consulta la configuración de inferencia por `pipelineId` (`restrictionLevel`, `summarizeKb`, `maxDepth`, roles de inicio/intermedios/fin) en MongoDB (`inferences`) y notifica a `config-and-control`.
-2. **Identificación de Roles Biológicos (`FIND_ROLES`):** Según el nivel de restricción (`VERY_RESTRICTED`, `RESTRICTED`, `UNRESTRICTED`), determina el universo de símbolos biológicos (apoyándose en `pubmed-integration`), consulta `ontologies` (MeSH ID y `check-all-types`), guarda el mapa `roles` en `inferences` y reporta métricas a `config-and-control`.
-3. **Consulta, Edición y Reinicio de Objetos Biológicos (`UPDATE_BIOLOGICAL_OBJECTS`):** Unifica los roles MeSH de `inferences` con los biotipos y sinónimos de `kb_objects` (`GET /inferences/biological-objects/{pipelineId}`), permite al usuario actualizar roles (`PUT`, persistiendo en `kb_objects` e `inferences`) o reiniciarlos a su estado inicial (`DELETE`).
-4. **Selección de Objetos de Cierre y Disparo de Inferencia (`SELECT_CLOSING_OBJECTS` / `INFER_PATHWAYS`):** Guarda los `closingObjects` objetivo y dispara de forma asíncrona la ejecución de inferencia en RAM con SWI-Prolog (`POST /inferences/closing-objects/{pipelineId}`).
-5. **Motor de Inferencia de Rutas con SWI-Prolog:** Genera hechos dinámicos en memoria (`/dev/shm` / archivos temporales aislados) a partir de `kb_events` y `kb_objects`, ejecuta el binario `swipl` con control de concurrencia (semáforo y timeouts) y persiste las rutas crudas (`pathways`), las rutas agrupadas por secuencia de objetos (`grouped_pathways`, con soporte de filtros, paginación y favoritos) y el grafo consolidado ponderado (`pathway_graphs`).
+1. **Configuración de Inferencias (`CONFIGURE_INFERENCES`):** Persiste y consulta la configuración de inferencia por `pipelineId` (`summarizeKb`, `maxDepth` en rango `1..20`, roles de inicio/intermedios/fin y opcionalmente `closingObjects`) en MongoDB (`inferences`) y notifica a `config-and-control` con métricas exclusivamente de inferencia.
+2. **Selección de Objetos de Cierre y Disparo de Inferencia (`SELECT_CLOSING_OBJECTS` / `INFER_PATHWAYS`):** Guarda los `closingObjects` objetivo, filtra objetos de cierre consultados contra `kb_objects` con roles activos (`confirmedRoles` → `meshRoles`) y dispara de forma asíncrona la ejecución de inferencia en RAM con SWI-Prolog (`POST /inferences/closing-objects/{pipelineId}`).
+3. **Motor de Inferencia de Rutas con SWI-Prolog:** Genera hechos dinámicos en memoria (`/dev/shm` / archivos temporales aislados) a partir de `kb_events` y `kb_objects` (usando `confirmedRoles` con respaldo en `meshRoles`), ejecuta el binario `swipl` con control de concurrencia (semáforo y timeouts) y persiste las rutas crudas (`pathways`), las rutas agrupadas por secuencia de objetos (`grouped_pathways`, con soporte de filtros, paginación y favoritos) y el grafo consolidado ponderado (`pathway_graphs`).
 
 ---
 
@@ -128,10 +126,6 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 | `GetInferenceByPipelineIdUseCase` | `GetInferenceByPipelineId` | `GET /inferences/pipeline/{pipelineId}` | [GetInferenceByPipelineIdUseCase.md](use_cases/GetInferenceByPipelineIdUseCase.md) |
 | `GetInferenceByIdUseCase` | `GetInferenceById` | `GET /inferences/{id}` | [GetInferenceByIdUseCase.md](use_cases/GetInferenceByIdUseCase.md) |
 | `GetAllInferencesUseCase` | `GetAllInferences` | `GET /inferences` | [GetAllInferencesUseCase.md](use_cases/GetAllInferencesUseCase.md) |
-| `FindRolesUseCase` | `FindRoles` | `POST /inferences/find-roles` (asíncrono `202`) | [FindRolesUseCase.md](use_cases/FindRolesUseCase.md) |
-| `GetBiologicalObjectsUseCase` | `GetBiologicalObjects` | `GET /inferences/biological-objects/{pipelineId}` | [GetBiologicalObjectsUseCase.md](use_cases/GetBiologicalObjectsUseCase.md) |
-| `UpdateBiologicalObjectsUseCase` | `UpdateBiologicalObjects` | `PUT /inferences/biological-objects/{pipelineId}` (asíncrono `202`) | [UpdateBiologicalObjectsUseCase.md](use_cases/UpdateBiologicalObjectsUseCase.md) |
-| `ResetBiologicalObjectsRolesUseCase` | `ResetBiologicalObjectsRoles` | `DELETE /inferences/biological-objects/{pipelineId}/roles` | [ResetBiologicalObjectsRolesUseCase.md](use_cases/ResetBiologicalObjectsRolesUseCase.md) |
 | `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | [SaveClosingObjectsUseCase.md](use_cases/SaveClosingObjectsUseCase.md) |
 | `GetClosingObjectsUseCase` | `GetClosingObjects` | `GET /inferences/closing-objects/{pipelineId}` | [GetClosingObjectsUseCase.md](use_cases/GetClosingObjectsUseCase.md) |
 | `RunPipelineInferenceUseCase` | `RunPipelineInference` | `POST /inferences/pathways/run` | [RunPipelineInferenceUseCase.md](use_cases/RunPipelineInferenceUseCase.md) |
@@ -149,11 +143,11 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 ### 6.1. Persistencia (MongoDB Panache)
 - **Motor:** MongoDB (base de datos por defecto: `inferences`).
 - **Colecciones Principales (`com.biopatternsg.infrastructure.mongo.*`):**
-  - `InferenceCollection` (`inferences`): Configuración de inferencia, `restrictionLevel`, `summarizeKb`, `maxDepth`, mapa `roles`, `closingObjects` y roles de inicio/intermedios/fin por `pipelineId`.
+  - `InferenceCollection` (`inferences`): Configuración de inferencia (`summarizeKb`, `maxDepth`, `closingObjects` y roles de inicio/intermedios/fin por `pipelineId`).
   - `PathwayCollection` (`pathways`): Rutas biológicas crudas inferidas por `pipelineId`.
   - `GroupedPathwayCollection` (`grouped_pathways`): Rutas agrupadas por secuencia ordenada idéntica de objetos, con filtros de búsqueda/longitud y flag `favorite`.
   - `PathwayGraphCollection` (`pathway_graphs`): Grafo consolidado (nodos con tipos biológicos y aristas con frecuencias de rutas).
-  - `KbEventCollection` (`kb_events`) y `KbObjectCollection` (`kb_objects`): Colecciones de la Base de Conocimiento consumidas para construir los hechos dinámicos de Prolog.
+  - `KbEventCollection` (`kb_events`) y `KbObjectCollection` (`kb_objects`, con `meshRoles` y `confirmedRoles`): Colecciones de la Base de Conocimiento consumidas en modo solo-lectura.
 
 ### 6.2. Motor SWI-Prolog (`SwiPrologCliExecutorAdapter`)
 - Ejecuta `swipl` (`prolog.binary.path`) en subprocesos aislados por petición para garantizar multi-tenancy sin colisiones de predicados globales.
@@ -164,9 +158,8 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 ## 7. Integraciones Internas (MicroProfile REST Clients)
 
 Configuradas en `src/main/resources/application.properties`:
-- **`config-and-control` (`config-and-control-api`):** Actualiza el estado y métricas de los pasos del pipeline (`CONFIGURE_INFERENCES`, `FIND_ROLES`, `UPDATE_BIOLOGICAL_OBJECTS`, `SELECT_CLOSING_OBJECTS`, `INFER_PATHWAYS`).
-- **`ontologies` (`ontologies-api`):** Resuelve MeSH IDs (`searchMeshId`) y verifica categorías biológicas (`checkAllTypes`) para clasificación de roles.
-- **`pubmed-integration` (`pubmed-integration-api`):** Obtiene objetos alineados, eventos KB por pipeline/término y objetos KB (`kb_objects`), así como la actualización y reinicio de roles en `kb_objects`.
+- **`config-and-control` (`config-and-control-api`):** Actualiza el estado y métricas de los pasos del pipeline (`CONFIGURE_INFERENCES`, `SELECT_CLOSING_OBJECTS`, `INFER_PATHWAYS`).
+- **`pubmed-integration` (`pubmed-integration-api`):** Consumido en modo solo-lectura para obtener eventos KB por pipeline (`kb_events`) y objetos KB curados (`kb_objects` con `meshRoles` y `confirmedRoles`).
 
 ---
 
