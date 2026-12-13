@@ -20,7 +20,7 @@ import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
 import com.biopatternsg.domain.model.GroupedPathwaysQuery;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
-import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ import java.util.List;
 public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
 
     private final PathwayRepository pathwayRepository;
-    private final InferenceRepository inferenceRepository;
+    private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     @Override
     public GroupedPathwaysPage getGroupedPathways(GroupedPathwaysQuery query) {
@@ -68,7 +68,7 @@ public class GetGroupedPathwaysUseCase implements GetGroupedPathways {
         long totalRawPathways = pathwayRepository.countByPipelineId(pipelineId);
 
         PathwayRoleEnricher.enrichGroupedPathwayObjectsRoles(
-                groups, PathwayRoleEnricher.resolveConfiguredRoleMap(pipelineId, inferenceRepository));
+                groups, PathwayRoleEnricher.resolveConfiguredRoleMap(pipelineId, knowledgeBaseRepository));
 
         return GroupedPathwaysPage.builder()
                 .pipelineId(pipelineId)

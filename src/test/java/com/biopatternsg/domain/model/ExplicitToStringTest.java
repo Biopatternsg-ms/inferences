@@ -15,7 +15,6 @@
  */
 package com.biopatternsg.domain.model;
 
-import com.biopatternsg.infrastructure.dtos.FindRolesRequestDTO;
 import com.biopatternsg.infrastructure.dtos.InferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.InferenceResponseDTO;
 import com.biopatternsg.infrastructure.dtos.PathwayGraphEdgeDTO;
@@ -35,9 +34,8 @@ class ExplicitToStringTest {
     @Test
     void inferenceAndDtosShouldImplementExplicitToString() {
         List<Object> instances = List.of(
-                Inference.builder().pipelineId("p-1").restrictionLevel("RESTRICTED").build(),
-                FindRolesRequestDTO.builder().pipelineId("p-1").build(),
-                InferenceRequestDTO.builder().pipelineId("p-1").restrictionLevel("RESTRICTED").build(),
+                Inference.builder().pipelineId("p-1").maxDepth(10).build(),
+                InferenceRequestDTO.builder().pipelineId("p-1").maxDepth(10).build(),
                 InferenceResponseDTO.builder().pipelineId("p-1").build(),
                 PathwayGraphEdgeDTO.builder().first("A").relation("bind").second("B").build(),
                 PathwayGraphNodeDTO.builder().name("A").role("ligand").build(),

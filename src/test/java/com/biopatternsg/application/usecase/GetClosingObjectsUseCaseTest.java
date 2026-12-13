@@ -16,7 +16,9 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -35,11 +37,19 @@ class GetClosingObjectsUseCaseTest {
     @Mock
     private InferenceRepository inferenceRepository;
 
+    @Mock
+    private KnowledgeBaseRepository knowledgeBaseRepository;
+
     @Test
-    void executeShouldReturnSavedClosingObjectsOrEmptyList() {
-        GetClosingObjectsUseCase useCase = new GetClosingObjectsUseCase(inferenceRepository);
+    void executeShouldFilterSavedClosingObjectsByActiveKbRoles() {
+        GetClosingObjectsUseCase useCase = new GetClosingObjectsUseCase(inferenceRepository, knowledgeBaseRepository);
         when(inferenceRepository.findByPipelineId("pipe-saved")).thenReturn(Optional.of(
-                Inference.builder().closingObjects(List.of("TP53", "MDM2")).build()
+                Inference.builder().closingObjects(List.of("TP53", "MDM2", "EMPTY_ROLES", "MISSING")).build()
+        ));
+        when(knowledgeBaseRepository.findObjectsByPipelineId("pipe-saved")).thenReturn(List.of(
+                KbObject.builder().pipelineId("pipe-saved").name("TP53").meshRoles(List.of("PROTEIN")).confirmedRoles(List.of("TRANSCRIPTION_FACTOR")).build(),
+                KbObject.builder().pipelineId("pipe-saved").name("MDM2").meshRoles(List.of("ENZYME")).confirmedRoles(List.of()).build(),
+                KbObject.builder().pipelineId("pipe-saved").name("EMPTY_ROLES").meshRoles(List.of()).confirmedRoles(List.of()).build()
         ));
         when(inferenceRepository.findByPipelineId("pipe-none")).thenReturn(Optional.empty());
 

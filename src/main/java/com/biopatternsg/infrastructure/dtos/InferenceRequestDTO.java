@@ -15,6 +15,8 @@
  */
 package com.biopatternsg.infrastructure.dtos;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -35,12 +37,13 @@ public class InferenceRequestDTO {
     @NotBlank(message = "pipelineId is required")
     private String pipelineId;
 
-    @NotBlank(message = "restrictionLevel is required")
-    private String restrictionLevel;
-
     private Boolean summarizeKb;
 
+    @Min(value = 1, message = "maxDepth must be between 1 and 20")
+    @Max(value = 20, message = "maxDepth must be between 1 and 20")
     private Integer maxDepth;
+
+    private List<String> closingObjects;
 
     private List<String> startFirstRoles;
 

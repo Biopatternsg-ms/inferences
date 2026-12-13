@@ -27,15 +27,10 @@ import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayObject;
-import com.biopatternsg.domain.port.in.FindRoles;
-import com.biopatternsg.domain.port.in.GetBiologicalObjects;
-import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
-import com.biopatternsg.domain.port.in.UpdateBiologicalObjects;
 import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
-import com.biopatternsg.domain.port.out.repositories.OntologiesRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
 import io.quarkus.test.InjectMock;
@@ -71,18 +66,6 @@ class InferenceControllerTest {
     InferenceRepository inferenceRepository;
 
     @InjectMock
-    FindRoles findRoles;
-
-    @InjectMock
-    UpdateBiologicalObjects updateBiologicalObjects;
-
-    @InjectMock
-    ResetBiologicalObjectsRoles resetBiologicalObjectsRoles;
-
-    @InjectMock
-    GetBiologicalObjects getBiologicalObjects;
-
-    @InjectMock
     SaveClosingObjects saveClosingObjects;
 
     @InjectMock
@@ -90,9 +73,6 @@ class InferenceControllerTest {
 
     @InjectMock
     ConfigAndControlRepository configAndControlRepository;
-
-    @InjectMock
-    OntologiesRepository ontologiesRepository;
 
     @Test
     @DisplayName("GET /api/inferences/ping should return 200 and status UP")
@@ -142,7 +122,7 @@ class InferenceControllerTest {
     @Test
     @DisplayName("POST /api/inferences/pathways/run with non-existent pipelineId should return 404")
     void testRunEndpointNotFound() {
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq("non-existent-pipe-999"), any(), any()))
+        when(knowledgeBaseRepository.findEventsByPipelineId("non-existent-pipe-999"))
                 .thenReturn(Collections.emptyList());
 
         given()
@@ -163,17 +143,17 @@ class InferenceControllerTest {
                 new PathwayEvent("IRF7", "bind", "IRF3")
         );
 
-        Map<String, List<String>> rolesMap = Map.of(
-                "IFNA1", List.of("ligand"),
-                "IRF7", List.of("protein"),
-                "IRF3", List.of("transcription_factor")
+        List<KbObject> kbObjects = List.of(
+                KbObject.builder().pipelineId(pipeId).name("IFNA1").confirmedRoles(List.of("ligand")).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF7").confirmedRoles(List.of("protein")).build(),
+                KbObject.builder().pipelineId(pipeId).name("IRF3").confirmedRoles(List.of("transcription_factor")).build()
         );
         Inference inference = Inference.builder()
                 .pipelineId(pipeId)
-                .roles(rolesMap)
                 .build();
 
-        when(knowledgeBaseRepository.findEventsByPipelineIdAndRestriction(eq(pipeId), any(), any())).thenReturn(events);
+        when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
+        when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
 
         given()
@@ -321,69 +301,30 @@ class InferenceControllerTest {
     }
 
     @Test
-    @DisplayName("POST /inferences/find-roles should return 202 when request is valid")
-    void testFindRoles_Accepted() {
+    @DisplayName("POST /inferences/find-roles and GET /inferences/biological-objects/{pipelineId} should no longer be exposed")
+    void testRetiredEndpoints_Removed() {
         given()
                 .contentType("application/json")
                 .header("x-user-id", "test-user-1")
-                .body("""
-                        {
-                            "pipelineId": "pipeline-test-123",
-                            "alignedObjects": ["BRCA1", "TP53"]
-                        }
-                        """)
+                .body("{\"pipelineId\": \"pipeline-test-123\", \"alignedObjects\": [\"BRCA1\"]}")
                 .when().post("/inferences/find-roles")
                 .then()
-                .statusCode(202)
-                .body("message", equalTo("Find roles process initiated"))
-                .body("pipelineId", equalTo("pipeline-test-123"));
-    }
+                .statusCode(405);
 
-    @Test
-    @DisplayName("POST /inferences/find-roles should return 400 when pipelineId is blank")
-    void testFindRoles_BadRequestWhenPipelineIdBlank() {
         given()
-                .contentType("application/json")
-                .header("x-user-id", "test-user-1")
-                .body("""
-                        {
-                            "pipelineId": "",
-                            "alignedObjects": ["BRCA1"]
-                        }
-                        """)
-                .when().post("/inferences/find-roles")
+                .when().get("/inferences/biological-objects/pipeline-test-123")
                 .then()
-                .statusCode(400);
+                .statusCode(404);
     }
 
     @Test
-    @DisplayName("PUT /inferences/biological-objects/{pipelineId} should return 202 when request is valid")
-    void testUpdateBiologicalObjects_Accepted() {
+    @DisplayName("POST /inferences should return 400 when maxDepth is outside 1..20")
+    void testCreateInference_InvalidMaxDepth() {
         given()
                 .contentType("application/json")
                 .header("x-user-id", "test-user-1")
-                .body("""
-                        {
-                            "roles": {
-                                "TP53": ["PROTEIN"]
-                            }
-                        }
-                        """)
-                .when().put("/inferences/biological-objects/pipeline-test-123")
-                .then()
-                .statusCode(202)
-                .body("message", equalTo("Update biological objects roles initiated"))
-                .body("pipelineId", equalTo("pipeline-test-123"));
-    }
-
-    @Test
-    @DisplayName("PUT /inferences/biological-objects/{pipelineId} should return 400 when body is missing roles")
-    void testUpdateBiologicalObjects_BadRequestWhenRolesNull() {
-        given()
-                .contentType("application/json")
-                .header("x-user-id", "test-user-1")
-                .body("{}")
-                .when().put("/inferences/biological-objects/pipeline-test-123")
+                .body("{\"pipelineId\": \"pipeline-test-123\", \"maxDepth\": 25}")
+                .when().post("/inferences")
                 .then()
                 .statusCode(400);
     }

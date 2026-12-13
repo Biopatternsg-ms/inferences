@@ -45,9 +45,9 @@ public final class InferenceMapper {
         }
         return Inference.builder()
                 .pipelineId(dto.getPipelineId())
-                .restrictionLevel(dto.getRestrictionLevel())
                 .summarizeKb(dto.getSummarizeKb() != null ? dto.getSummarizeKb() : Boolean.TRUE)
-                .maxDepth(dto.getMaxDepth() != null && dto.getMaxDepth() > 0 ? dto.getMaxDepth() : 10)
+                .maxDepth(dto.getMaxDepth())
+                .closingObjects(dto.getClosingObjects())
                 .startFirstRoles(resolveRolesOrDefault(dto.getStartFirstRoles(), DEFAULT_START_FIRST_ROLES))
                 .startSecondRoles(resolveRolesOrDefault(dto.getStartSecondRoles(), DEFAULT_START_SECOND_ROLES))
                 .intermediateFirstRoles(resolveRolesOrDefault(dto.getIntermediateFirstRoles(), DEFAULT_INTERMEDIATE_FIRST_ROLES))
@@ -64,10 +64,8 @@ public final class InferenceMapper {
         return InferenceResponseDTO.builder()
                 .id(model.getId())
                 .pipelineId(model.getPipelineId())
-                .restrictionLevel(model.getRestrictionLevel())
                 .summarizeKb(model.getSummarizeKb() != null ? model.getSummarizeKb() : Boolean.TRUE)
                 .maxDepth(model.getMaxDepth() != null && model.getMaxDepth() > 0 ? model.getMaxDepth() : 10)
-                .roles(model.getRoles())
                 .closingObjects(model.getClosingObjects())
                 .startFirstRoles(resolveRolesOrDefault(model.getStartFirstRoles(), DEFAULT_START_FIRST_ROLES))
                 .startSecondRoles(resolveRolesOrDefault(model.getStartSecondRoles(), DEFAULT_START_SECOND_ROLES))
@@ -87,10 +85,8 @@ public final class InferenceMapper {
             entity.id = new ObjectId(model.getId());
         }
         entity.setPipelineId(model.getPipelineId());
-        entity.setRestrictionLevel(model.getRestrictionLevel());
         entity.setSummarizeKb(model.getSummarizeKb() != null ? model.getSummarizeKb() : Boolean.TRUE);
         entity.setMaxDepth(model.getMaxDepth() != null && model.getMaxDepth() > 0 ? model.getMaxDepth() : 10);
-        entity.setRoles(model.getRoles());
         entity.setClosingObjects(model.getClosingObjects());
         entity.setStartFirstRoles(resolveRolesOrDefault(model.getStartFirstRoles(), DEFAULT_START_FIRST_ROLES));
         entity.setStartSecondRoles(resolveRolesOrDefault(model.getStartSecondRoles(), DEFAULT_START_SECOND_ROLES));
@@ -108,10 +104,8 @@ public final class InferenceMapper {
         return Inference.builder()
                 .id(entity.id != null ? entity.id.toHexString() : null)
                 .pipelineId(entity.getPipelineId())
-                .restrictionLevel(entity.getRestrictionLevel())
                 .summarizeKb(entity.getSummarizeKb() != null ? entity.getSummarizeKb() : Boolean.TRUE)
                 .maxDepth(entity.getMaxDepth() != null && entity.getMaxDepth() > 0 ? entity.getMaxDepth() : 10)
-                .roles(entity.getRoles())
                 .closingObjects(entity.getClosingObjects())
                 .startFirstRoles(resolveRolesOrDefault(entity.getStartFirstRoles(), DEFAULT_START_FIRST_ROLES))
                 .startSecondRoles(resolveRolesOrDefault(entity.getStartSecondRoles(), DEFAULT_START_SECOND_ROLES))

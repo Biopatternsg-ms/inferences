@@ -34,13 +34,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CreateInferenceUseCase implements CreateInference {
 
+    private static final int DEFAULT_MAX_DEPTH = 10;
+    private static final int MIN_MAX_DEPTH = 1;
+    private static final int MAX_MAX_DEPTH = 20;
+
     private final InferenceRepository inferenceRepository;
     private final ConfigAndControlRepository configAndControlRepository;
 
     @Override
     public Inference execute(Inference inference, String userId) {
         boolean summarizeKb = inference.getSummarizeKb() == null || inference.getSummarizeKb();
-        int maxDepth = inference.getMaxDepth() != null && inference.getMaxDepth() > 0 ? inference.getMaxDepth() : 10;
+        int maxDepth = resolveAndValidateMaxDepth(inference.getMaxDepth());
         List<String> startFirstRoles = resolveRolesOrDefault(inference.getStartFirstRoles(), List.of("LIGAND"));
         List<String> startSecondRoles = resolveRolesOrDefault(inference.getStartSecondRoles(), List.of("PROTEIN"));
         List<String> intermediateFirstRoles = resolveRolesOrDefault(inference.getIntermediateFirstRoles(), List.of("PROTEIN"));
@@ -57,8 +61,8 @@ public class CreateInferenceUseCase implements CreateInference {
         inference.setEndFirstRoles(endFirstRoles);
         inference.setEndSecondRoles(endSecondRoles);
 
-        log.info("Saving inference configuration for pipeline: {} with restrictionLevel: {}, summarizeKb: {}, maxDepth: {}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
-                LogSanitizer.sanitize(inference.getPipelineId()), LogSanitizer.sanitize(inference.getRestrictionLevel()),
+        log.info("Saving inference configuration for pipeline: {} with summarizeKb: {}, maxDepth: {}, startRoles=[{}, {}], intermediateRoles=[{}, {}], endRoles=[{}, {}]",
+                LogSanitizer.sanitize(inference.getPipelineId()),
                 summarizeKb, maxDepth,
                 LogSanitizer.sanitize(startFirstRoles), LogSanitizer.sanitize(startSecondRoles),
                 LogSanitizer.sanitize(intermediateFirstRoles), LogSanitizer.sanitize(intermediateSecondRoles),
@@ -66,7 +70,6 @@ public class CreateInferenceUseCase implements CreateInference {
         Inference saved = inferenceRepository.save(inference);
 
         Map<String, String> metrics = new LinkedHashMap<>();
-        metrics.put("Restriction Level", inference.getRestrictionLevel());
         metrics.put("Summarize KB", String.valueOf(summarizeKb));
         metrics.put("Max Depth", String.valueOf(maxDepth));
         metrics.put("Start First Roles", String.join(", ", startFirstRoles));
@@ -84,6 +87,16 @@ public class CreateInferenceUseCase implements CreateInference {
                 metrics
         ));
         return saved;
+    }
+
+    private static int resolveAndValidateMaxDepth(Integer requestedMaxDepth) {
+        if (requestedMaxDepth == null) {
+            return DEFAULT_MAX_DEPTH;
+        }
+        if (requestedMaxDepth < MIN_MAX_DEPTH || requestedMaxDepth > MAX_MAX_DEPTH) {
+            throw new IllegalArgumentException("maxDepth must be between " + MIN_MAX_DEPTH + " and " + MAX_MAX_DEPTH);
+        }
+        return requestedMaxDepth;
     }
 
     private static List<String> resolveRolesOrDefault(List<String> roles, List<String> fallback) {

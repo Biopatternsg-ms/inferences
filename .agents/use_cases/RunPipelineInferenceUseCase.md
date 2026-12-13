@@ -20,7 +20,7 @@
 ## 3. Execution Flow
 
 1. Validate `command` and `command.pipelineId()` (`IllegalArgumentException` if null/blank).
-2. Load `Inference` (roles, `restrictionLevel`) and fetch KB events via `KnowledgeBaseRepository.findEventsByPipelineIdAndRestriction`.
+2. Load `Inference` configuration, load curated biological objects via `KnowledgeBaseRepository.findObjectsByPipelineId(pipelineId)` (resolving active roles from `confirmedRoles` with fallback to `meshRoles`), and fetch KB events via `KnowledgeBaseRepository.findEventsByPipelineId(pipelineId)` (filtering by `command.restrictedObjects()` only when explicitly provided).
 3. Optionally summarize the KB (`summarizeKb`) and build Prolog object/KB content.
 4. Call `PrologExecutionPort.executeDynamicProlog(PrologDynamicExecutionRequest)` to extract `inicio`, `final`, `intermedio`, `evento_especial`, `final_especial`, and `ft` sets.
 5. Run bounded DFS traversal (`buildUniquePathways`) respecting `maxDepth`, `maxPathwaysLimit`, and execution timeout deadline.
@@ -42,7 +42,8 @@ sequenceDiagram
 
     Caller->>UC: runPipelineInference(PipelineInferenceCommand)
     UC->>InfRepo: findByPipelineId(pipelineId)
-    UC->>KBRepo: findEventsByPipelineIdAndRestriction(...)
+    UC->>KBRepo: findObjectsByPipelineId(pipelineId)
+    UC->>KBRepo: findEventsByPipelineId(pipelineId)
     UC->>Prolog: executeDynamicProlog(PrologDynamicExecutionRequest)
     UC->>GroupSvc: buildGroupedPathways(PathwayGroupingRequest)
     UC->>GraphSvc: buildConsolidatedGraph(PathwayGraphBuildRequest)

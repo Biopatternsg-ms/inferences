@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -56,15 +55,13 @@ class InferenceMapperTest {
     void shouldMapRequestToModelWithDefaults() {
         InferenceRequestDTO dto = new InferenceRequestDTO();
         dto.setPipelineId("pipe-1");
-        dto.setRestrictionLevel("RESTRICTED");
         dto.setStartFirstRoles(List.of(" ligand ", "LIGAND"));
 
         Inference model = InferenceMapper.requestToModel(dto);
         assertNotNull(model);
         assertEquals("pipe-1", model.getPipelineId());
-        assertEquals("RESTRICTED", model.getRestrictionLevel());
         assertTrue(model.getSummarizeKb());
-        assertEquals(10, model.getMaxDepth());
+        assertNull(model.getMaxDepth());
         assertEquals(List.of("LIGAND"), model.getStartFirstRoles());
         assertEquals(List.of("PROTEIN"), model.getStartSecondRoles());
     }
@@ -75,10 +72,8 @@ class InferenceMapperTest {
         Inference model = Inference.builder()
                 .id(hexId)
                 .pipelineId("pipe-2")
-                .restrictionLevel("UNRESTRICTED")
                 .summarizeKb(false)
                 .maxDepth(4)
-                .roles(Map.of("IL6", List.of("PROTEIN")))
                 .closingObjects(List.of("STAT3"))
                 .build();
 
@@ -98,5 +93,6 @@ class InferenceMapperTest {
         assertEquals(hexId, response.getId());
         assertEquals("pipe-2", response.getPipelineId());
         assertEquals(4, response.getMaxDepth());
+        assertEquals(List.of("STAT3"), response.getClosingObjects());
     }
 }

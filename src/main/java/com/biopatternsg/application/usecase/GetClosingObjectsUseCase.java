@@ -16,8 +16,10 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.domain.model.Inference;
+import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.port.in.GetClosingObjects;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @ApplicationScoped
@@ -32,6 +36,7 @@ import java.util.List;
 public class GetClosingObjectsUseCase implements GetClosingObjects {
 
     private final InferenceRepository inferenceRepository;
+    private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     @Override
     public List<String> execute(String pipelineId) {
@@ -39,8 +44,30 @@ public class GetClosingObjectsUseCase implements GetClosingObjects {
         if (pipelineId == null || pipelineId.isBlank()) {
             return Collections.emptyList();
         }
-        return inferenceRepository.findByPipelineId(pipelineId)
+        List<String> savedClosingObjects = inferenceRepository.findByPipelineId(pipelineId)
                 .map(Inference::getClosingObjects)
                 .orElse(Collections.emptyList());
+        if (savedClosingObjects.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> activeKbObjectNames = resolveActiveKbObjectNames(pipelineId);
+        return savedClosingObjects.stream()
+                .filter(name -> name != null && activeKbObjectNames.contains(name.trim()))
+                .toList();
+    }
+
+    private Set<String> resolveActiveKbObjectNames(String pipelineId) {
+        if (knowledgeBaseRepository == null) {
+            return Collections.emptySet();
+        }
+        List<KbObject> kbObjects = knowledgeBaseRepository.findObjectsByPipelineId(pipelineId);
+        if (kbObjects == null || kbObjects.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return kbObjects.stream()
+                .filter(obj -> obj != null && obj.getName() != null && !obj.getName().isBlank())
+                .filter(obj -> !obj.resolveActiveRoles().isEmpty())
+                .map(obj -> obj.getName().trim())
+                .collect(Collectors.toSet());
     }
 }

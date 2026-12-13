@@ -21,5 +21,6 @@ public record KbObjectDTO(
         String name,
         List<String> synonyms,
         List<String> biotypes,
-        List<String> roles
+        List<String> meshRoles,
+        List<String> confirmedRoles
 ) {}

@@ -36,5 +36,6 @@ public class KbObjectCollection extends PanacheMongoEntity {
     private String name;
     private List<String> synonyms;
     private List<String> biotypes;
-    private List<String> roles;
+    private List<String> meshRoles;
+    private List<String> confirmedRoles;
 }

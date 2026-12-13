@@ -19,7 +19,7 @@ import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.PathwayFilterQuery;
 import com.biopatternsg.domain.port.in.GetPathways;
-import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +34,7 @@ import java.util.List;
 public class GetPathwaysUseCase implements GetPathways {
 
     private final PathwayRepository pathwayRepository;
-    private final InferenceRepository inferenceRepository;
+    private final KnowledgeBaseRepository knowledgeBaseRepository;
 
     @Override
     public List<BiologicalPathway> getPathways(PathwayFilterQuery query) {
@@ -46,7 +46,7 @@ public class GetPathwaysUseCase implements GetPathways {
         }
         List<BiologicalPathway> pathways = pathwayRepository.findByPipelineId(query);
         PathwayRoleEnricher.enrichPathwayObjectsRoles(
-                pathways, PathwayRoleEnricher.resolveConfiguredRoleMap(query.pipelineId(), inferenceRepository));
+                pathways, PathwayRoleEnricher.resolveConfiguredRoleMap(query.pipelineId(), knowledgeBaseRepository));
         return pathways;
     }
 

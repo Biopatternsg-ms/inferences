@@ -15,7 +15,6 @@
  */
 package com.biopatternsg.infrastructure.adapters.in.restcontrollers;
 
-import com.biopatternsg.domain.model.BiologicalObject;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.GroupedPathwaysPage;
@@ -26,10 +25,8 @@ import com.biopatternsg.domain.model.PipelineInferenceCommand;
 import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.CreateInference;
 import com.biopatternsg.domain.port.in.DeletePathways;
-import com.biopatternsg.domain.port.in.FindRoles;
 import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
 import com.biopatternsg.domain.port.in.GetAllInferences;
-import com.biopatternsg.domain.port.in.GetBiologicalObjects;
 import com.biopatternsg.domain.port.in.GetClosingObjects;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
 import com.biopatternsg.domain.port.in.GetInferenceById;
@@ -37,13 +34,9 @@ import com.biopatternsg.domain.port.in.GetInferenceByPipelineId;
 import com.biopatternsg.domain.port.in.GetPathwayGraph;
 import com.biopatternsg.domain.port.in.GetPathways;
 import com.biopatternsg.domain.util.LogSanitizer;
-import com.biopatternsg.domain.port.in.ResetBiologicalObjectsRoles;
 import com.biopatternsg.domain.port.in.RunPipelineInference;
 import com.biopatternsg.domain.port.in.SaveClosingObjects;
 import com.biopatternsg.domain.port.in.SetGroupedPathwayFavorite;
-import com.biopatternsg.domain.port.in.UpdateBiologicalObjects;
-import com.biopatternsg.infrastructure.dtos.BiologicalObjectDTO;
-import com.biopatternsg.infrastructure.dtos.FindRolesRequestDTO;
 import com.biopatternsg.infrastructure.dtos.GroupedPathwaysResponseDTO;
 import com.biopatternsg.infrastructure.dtos.InferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.InferenceResponseDTO;
@@ -51,8 +44,6 @@ import com.biopatternsg.infrastructure.dtos.PathwayGraphResponseDTO;
 import com.biopatternsg.infrastructure.dtos.PathwayInferenceRequestDTO;
 import com.biopatternsg.infrastructure.dtos.PathwayInferenceResponseDTO;
 import com.biopatternsg.infrastructure.dtos.SaveClosingObjectsRequestDTO;
-import com.biopatternsg.infrastructure.dtos.UpdateBiologicalObjectsRequestDTO;
-import com.biopatternsg.infrastructure.mapper.BiologicalObjectMapper;
 import com.biopatternsg.infrastructure.mapper.GroupedPathwayMapper;
 import com.biopatternsg.infrastructure.mapper.InferenceMapper;
 import com.biopatternsg.infrastructure.mapper.PathwayGraphMapper;
@@ -108,37 +99,9 @@ public class InferenceController {
     private final SetGroupedPathwayFavorite setGroupedPathwayFavorite;
     private final GetPathwayGraph getPathwayGraph;
     private final DeletePathways deletePathways;
-    private final FindRoles findRoles;
-    private final GetBiologicalObjects getBiologicalObjects;
-    private final UpdateBiologicalObjects updateBiologicalObjects;
-    private final ResetBiologicalObjectsRoles resetBiologicalObjectsRoles;
     private final SaveClosingObjects saveClosingObjects;
     private final GetClosingObjects getClosingObjects;
     private final ManagedExecutor executor;
-
-    @POST
-    @Path("/find-roles")
-    @Operation(summary = "Find biological roles for aligned objects", description = "Triggers the identification of biological roles using MeSH ontology")
-    @APIResponses({
-            @APIResponse(
-                    responseCode = "202",
-                    description = "Find roles process initiated successfully",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Map.class))
-            ),
-            @APIResponse(responseCode = "400", description = "Invalid request payload")
-    })
-    public Response findRoles(@Valid FindRolesRequestDTO requestDTO, @HeaderParam("x-user-id") String userId) {
-        int objectsCount = (requestDTO.getAlignedObjects() != null) ? requestDTO.getAlignedObjects().size() : 0;
-        log.info("Received request to find roles for pipeline: {} with {} aligned objects",
-                LogSanitizer.sanitize(requestDTO.getPipelineId()), objectsCount);
-        runAsyncSafely("findRoles", requestDTO.getPipelineId(),
-                () -> findRoles.execute(requestDTO.getPipelineId(), requestDTO.getAlignedObjects(), userId));
-
-        return Response.accepted(Map.of(
-                "message", "Find roles process initiated",
-                "pipelineId", requestDTO.getPipelineId()
-        )).build();
-    }
 
     @GET
     @Path("/ping")
@@ -422,68 +385,6 @@ public class InferenceController {
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
-    }
-
-    @GET
-    @Path("/biological-objects/{pipelineId}")
-    @Operation(summary = "Get biological objects with unified roles", description = "Retrieves evaluated biological objects with unified MeSH roles and biotypes")
-    @APIResponses({
-            @APIResponse(responseCode = "200", description = "Biological objects retrieved successfully"),
-            @APIResponse(responseCode = "404", description = "Inference configuration not found")
-    })
-    public Response getBiologicalObjects(@PathParam("pipelineId") String pipelineId) {
-        log.info("Received request to get biological objects for pipeline: {}", LogSanitizer.sanitize(pipelineId));
-        List<BiologicalObject> domainList = getBiologicalObjects.execute(pipelineId);
-        List<BiologicalObjectDTO> dtos = domainList.stream()
-                .map(BiologicalObjectMapper::modelToResponse)
-                .toList();
-        return Response.ok(dtos).build();
-    }
-
-    @PUT
-    @Path("/biological-objects/{pipelineId}")
-    @Operation(summary = "Update biological objects roles", description = "Persists edited roles to kb_objects asynchronously and completes the UPDATE_BIOLOGICAL_OBJECTS step")
-    @APIResponses({
-            @APIResponse(
-                    responseCode = "202",
-                    description = "Update biological objects roles process initiated successfully",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = Map.class))
-            ),
-            @APIResponse(responseCode = "400", description = "Invalid request payload")
-    })
-    public Response updateBiologicalObjects(
-            @PathParam("pipelineId") String pipelineId,
-            @Valid UpdateBiologicalObjectsRequestDTO requestDTO,
-            @HeaderParam("x-user-id") String userId
-    ) {
-        log.info("Received request to update biological objects roles for pipeline: {}", LogSanitizer.sanitize(pipelineId));
-        if (requestDTO == null || requestDTO.roles() == null) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("message", "Payload with roles map is required"))
-                    .build();
-        }
-        runAsyncSafely("updateBiologicalObjects", pipelineId,
-                () -> updateBiologicalObjects.execute(pipelineId, requestDTO.roles(), userId));
-
-        return Response.accepted(Map.of(
-                "message", "Update biological objects roles initiated",
-                "pipelineId", pipelineId
-        )).build();
-    }
-
-    @DELETE
-    @Path("/biological-objects/{pipelineId}/roles")
-    @Operation(summary = "Reset biological objects roles", description = "Resets biological objects roles back to the initial biotypes and MeSH evaluation")
-    @APIResponses({
-            @APIResponse(responseCode = "200", description = "Biological objects roles reset successfully")
-    })
-    public Response resetBiologicalObjectsRoles(
-            @PathParam("pipelineId") String pipelineId,
-            @HeaderParam("x-user-id") String userId
-    ) {
-        log.info("Received request to reset biological objects roles for pipeline: {}", LogSanitizer.sanitize(pipelineId));
-        resetBiologicalObjectsRoles.execute(pipelineId, userId);
-        return Response.ok(Map.of("message", "Biological objects roles reset successfully", "pipelineId", pipelineId)).build();
     }
 
     @GET

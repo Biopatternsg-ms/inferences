@@ -22,10 +22,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Getter
 @Setter
@@ -36,10 +35,8 @@ import java.util.Map;
 public class Inference {
     private String id;
     private String pipelineId;
-    private String restrictionLevel;
     private Boolean summarizeKb;
     private Integer maxDepth;
-    private Map<String, List<String>> roles;
     private List<String> closingObjects;
     private List<String> startFirstRoles;
     private List<String> startSecondRoles;
@@ -48,20 +45,12 @@ public class Inference {
     private List<String> endFirstRoles;
     private List<String> endSecondRoles;
 
-    public Map<String, List<String>> getRoles() {
-        return roles != null ? Collections.unmodifiableMap(roles) : null;
-    }
-
-    public void setRoles(Map<String, List<String>> roles) {
-        this.roles = roles != null ? new HashMap<>(roles) : null;
-    }
-
     public List<String> getClosingObjects() {
         return closingObjects != null ? Collections.unmodifiableList(closingObjects) : null;
     }
 
     public void setClosingObjects(List<String> closingObjects) {
-        this.closingObjects = closingObjects != null ? new java.util.ArrayList<>(closingObjects) : null;
+        this.closingObjects = closingObjects != null ? new ArrayList<>(closingObjects) : null;
     }
 
     public List<String> getStartFirstRoles() {
@@ -69,7 +58,7 @@ public class Inference {
     }
 
     public void setStartFirstRoles(List<String> startFirstRoles) {
-        this.startFirstRoles = startFirstRoles != null ? new java.util.ArrayList<>(startFirstRoles) : null;
+        this.startFirstRoles = startFirstRoles != null ? new ArrayList<>(startFirstRoles) : null;
     }
 
     public List<String> getStartSecondRoles() {
@@ -77,7 +66,7 @@ public class Inference {
     }
 
     public void setStartSecondRoles(List<String> startSecondRoles) {
-        this.startSecondRoles = startSecondRoles != null ? new java.util.ArrayList<>(startSecondRoles) : null;
+        this.startSecondRoles = startSecondRoles != null ? new ArrayList<>(startSecondRoles) : null;
     }
 
     public List<String> getIntermediateFirstRoles() {
@@ -85,7 +74,7 @@ public class Inference {
     }
 
     public void setIntermediateFirstRoles(List<String> intermediateFirstRoles) {
-        this.intermediateFirstRoles = intermediateFirstRoles != null ? new java.util.ArrayList<>(intermediateFirstRoles) : null;
+        this.intermediateFirstRoles = intermediateFirstRoles != null ? new ArrayList<>(intermediateFirstRoles) : null;
     }
 
     public List<String> getIntermediateSecondRoles() {
@@ -93,7 +82,7 @@ public class Inference {
     }
 
     public void setIntermediateSecondRoles(List<String> intermediateSecondRoles) {
-        this.intermediateSecondRoles = intermediateSecondRoles != null ? new java.util.ArrayList<>(intermediateSecondRoles) : null;
+        this.intermediateSecondRoles = intermediateSecondRoles != null ? new ArrayList<>(intermediateSecondRoles) : null;
     }
 
     public List<String> getEndFirstRoles() {
@@ -101,7 +90,7 @@ public class Inference {
     }
 
     public void setEndFirstRoles(List<String> endFirstRoles) {
-        this.endFirstRoles = endFirstRoles != null ? new java.util.ArrayList<>(endFirstRoles) : null;
+        this.endFirstRoles = endFirstRoles != null ? new ArrayList<>(endFirstRoles) : null;
     }
 
     public List<String> getEndSecondRoles() {
@@ -109,6 +98,6 @@ public class Inference {
     }
 
     public void setEndSecondRoles(List<String> endSecondRoles) {
-        this.endSecondRoles = endSecondRoles != null ? new java.util.ArrayList<>(endSecondRoles) : null;
+        this.endSecondRoles = endSecondRoles != null ? new ArrayList<>(endSecondRoles) : null;
     }
 }

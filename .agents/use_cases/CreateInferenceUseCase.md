@@ -15,9 +15,9 @@
 
 ## 3. Execution Flow
 
-1. Normalize `summarizeKb` (default `true`), `maxDepth` (default `10` if null/non-positive), and all six role filter lists (default `LIGAND` for `startFirstRoles`, `PROTEIN` for the remaining five).
-2. Save the `Inference` aggregate via `InferenceRepository.save(inference)`.
-3. Emit `CONFIGURE_INFERENCES` `COMPLETED` metrics via `ConfigAndControlRepository.updateStep(PipelineStepUpdate)`.
+1. Normalize `summarizeKb` (default `true`), validate/resolve `maxDepth` (default `10` if null; throws `IllegalArgumentException` if `< 1` or `> 20`), and normalize all six role filter lists (default `LIGAND` for `startFirstRoles`, `PROTEIN` for the remaining five).
+2. Save the `Inference` aggregate via `InferenceRepository.save(inference)` (without `restrictionLevel` or `roles`).
+3. Emit `CONFIGURE_INFERENCES` `COMPLETED` with 8 inference-only metrics via `ConfigAndControlRepository.updateStep(PipelineStepUpdate)`.
 4. Return the persisted `Inference`.
 
 ## 4. Sequence Diagram
@@ -39,5 +39,5 @@ sequenceDiagram
 ## 5. Edge Cases, Idempotency & Validation Failures
 
 - **Idempotency**: Re-submitting for an existing `pipelineId` updates the stored configuration and re-emits step completion metrics.
-- **Null/Empty Defaults**: Null `summarizeKb`, non-positive `maxDepth`, and null/empty role lists fall back to standard defaults.
-- **Sanitization**: Logged pipeline identifiers, restriction levels, and role lists pass through `LogSanitizer.sanitize(...)`.
+- **Null/Empty Defaults & Validation**: Null `summarizeKb`, null `maxDepth`, and null/empty role lists fall back to standard defaults (`true`, `10`, `LIGAND`/`PROTEIN`). Explicit `maxDepth < 1` or `> 20` is rejected with `IllegalArgumentException`.
+- **Sanitization**: Logged pipeline identifiers and role lists pass through `LogSanitizer.sanitize(...)`.
