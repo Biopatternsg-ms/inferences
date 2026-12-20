@@ -149,7 +149,7 @@ public class InferenceController {
         String effectiveUser = resolveEffectiveUser(request, headerUser);
 
         try {
-            DynamicExecutionResult result = runPipelineInference.runPipelineInference(
+            DynamicExecutionResult result = runPipelineInference.execute(
                     new PipelineInferenceCommand(
                             request.getPipelineId(),
                             effectiveUser,

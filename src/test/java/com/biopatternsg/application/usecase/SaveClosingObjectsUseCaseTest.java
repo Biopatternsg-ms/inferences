@@ -104,7 +104,7 @@ class SaveClosingObjectsUseCaseTest {
                         .build())
                 .build();
 
-        when(inferPathways.runPipelineInference(new PipelineInferenceCommand(pipeId, "user-1", null, closing, false, 5)))
+        when(inferPathways.execute(new PipelineInferenceCommand(pipeId, "user-1", null, closing, false, 5)))
                 .thenReturn(mockResult);
 
         DynamicExecutionResult result = useCase.execute(new SaveClosingObjectsCommand(pipeId, closing, false, 5, "user-1"));
@@ -160,7 +160,7 @@ class SaveClosingObjectsUseCaseTest {
                 .graph(PathwayGraph.builder().nodes(List.of()).edges(List.of()).build())
                 .build();
 
-        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
+        when(inferPathways.execute(any(PipelineInferenceCommand.class)))
                 .thenReturn(mockResult);
 
         DynamicExecutionResult result = useCase.execute(
@@ -168,7 +168,7 @@ class SaveClosingObjectsUseCaseTest {
 
         assertNotNull(result);
         assertTrue(inference.getClosingObjects().isEmpty());
-        verify(inferPathways).runPipelineInference(new PipelineInferenceCommand(pipeId, "user-2", null, List.of(), true, 5));
+        verify(inferPathways).execute(new PipelineInferenceCommand(pipeId, "user-2", null, List.of(), true, 5));
     }
 
     @Test
@@ -176,7 +176,7 @@ class SaveClosingObjectsUseCaseTest {
     void execute_inferenceThrows_marksFailed() {
         String pipeId = "pipe-err";
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(new Inference()));
-        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
+        when(inferPathways.execute(any(PipelineInferenceCommand.class)))
                 .thenThrow(new RuntimeException("Prolog timeout"));
 
         assertThrows(RuntimeException.class, () -> useCase.execute(
@@ -195,7 +195,7 @@ class SaveClosingObjectsUseCaseTest {
     void execute_inferenceThrowsError_marksFailed() {
         String pipeId = "pipe-oom";
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(new Inference()));
-        when(inferPathways.runPipelineInference(any(PipelineInferenceCommand.class)))
+        when(inferPathways.execute(any(PipelineInferenceCommand.class)))
                 .thenThrow(new OutOfMemoryError("Java heap space"));
 
         assertThrows(OutOfMemoryError.class, () -> useCase.execute(
