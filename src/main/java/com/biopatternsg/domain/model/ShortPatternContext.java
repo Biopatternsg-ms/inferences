@@ -21,11 +21,11 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public record ShortPatternContext(
-        List<String> objEnlace,
-        List<String> objCierre,
-        Map<String, List<String>> iniciosByDest,
-        Map<String, List<String>> eventoEspecialMap,
-        Map<String, List<String>> finalEspecialMap,
+        List<String> linkObjects,
+        List<String> closingObjects,
+        Map<String, List<String>> startEventsByDestination,
+        Map<String, List<String>> specialEventsByPair,
+        Map<String, List<String>> specialEndEventsByPair,
         Set<String> uniquePathways,
         AtomicBoolean limitReached
 ) {

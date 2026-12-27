@@ -18,13 +18,13 @@ package com.biopatternsg.domain.model;
 import java.nio.file.Path;
 
 public record DynamicRunnerContext(
-        Path objFile,
-        Path kbFile,
-        Path iniciosFile,
-        Path finalesFile,
-        Path intermediosFile,
-        Path evEspFile,
-        Path finEspFile,
+        Path objectsFile,
+        Path knowledgeBaseFile,
+        Path startEventsFile,
+        Path endEventsFile,
+        Path intermediateEventsFile,
+        Path specialEventsFile,
+        Path specialEndEventsFile,
         String closingFilter,
         DynamicInferenceInput input
 ) {

@@ -343,77 +343,79 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
 
         TraversalContext ctx = new TraversalContext(
                 pipelineId, timing.maxDepth(), timing.startTimeMs(), timing.deadlineMs(),
-                indexed.objCierre(), indexed.intermediosMap(), indexed.ftSet(),
-                indexed.iniciosByDest(), indexed.finalesBySrc(), indexed.objCSet(),
+                indexed.closingObjects(), indexed.intermediateEventsBySource(), indexed.endEventSources(),
+                indexed.startEventsByDestination(), indexed.endEventsBySource(), indexed.closingObjectSet(),
                 uniquePathways, limitReached, new AtomicLong(0L));
 
-        runMultiStepDfs(ctx, indexed.objEnlace());
+        runMultiStepDfs(ctx, indexed.linkObjects());
         return uniquePathways;
     }
 
     private IndexedExtractedEvents indexExtractedEvents(PrologExtractedEvents extracted) {
-        Map<String, List<String>> iniciosByDest = new LinkedHashMap<>();
-        List<String> objEnlace = new ArrayList<>();
-        indexStartEvents(extracted.startEvents(), iniciosByDest, objEnlace);
+        Map<String, List<String>> startEventsByDestination = new LinkedHashMap<>();
+        List<String> linkObjects = new ArrayList<>();
+        indexStartEvents(extracted.startEvents(), startEventsByDestination, linkObjects);
 
-        Map<String, List<String>> finalesBySrc = new LinkedHashMap<>();
-        List<String> objCierre = new ArrayList<>();
-        Set<String> objCSet = new LinkedHashSet<>();
-        Set<String> ftSet = new LinkedHashSet<>();
-        indexEndEvents(extracted.endEvents(), finalesBySrc, new EndIndexTargets(objCierre, objCSet, ftSet));
+        Map<String, List<String>> endEventsBySource = new LinkedHashMap<>();
+        List<String> closingObjects = new ArrayList<>();
+        Set<String> closingObjectSet = new LinkedHashSet<>();
+        Set<String> endEventSources = new LinkedHashSet<>();
+        indexEndEvents(extracted.endEvents(), endEventsBySource,
+                new EndIndexTargets(closingObjects, closingObjectSet, endEventSources));
 
-        Map<String, List<String>> intermediosMap = indexIntermediateEvents(extracted.intermediateEvents());
-        Map<String, List<String>> eventoEspecialMap = indexSpecialEvents(extracted.specialEvents());
-        Map<String, List<String>> finalEspecialMap = indexSpecialEvents(extracted.specialEndEvents());
+        Map<String, List<String>> intermediateEventsBySource = indexIntermediateEvents(extracted.intermediateEvents());
+        Map<String, List<String>> specialEventsByPair = indexSpecialEvents(extracted.specialEvents());
+        Map<String, List<String>> specialEndEventsByPair = indexSpecialEvents(extracted.specialEndEvents());
 
         return new IndexedExtractedEvents(
-                iniciosByDest, objEnlace, finalesBySrc, objCierre, objCSet, ftSet,
-                intermediosMap, eventoEspecialMap, finalEspecialMap
+                startEventsByDestination, linkObjects, endEventsBySource, closingObjects,
+                closingObjectSet, endEventSources, intermediateEventsBySource,
+                specialEventsByPair, specialEndEventsByPair
         );
     }
 
     private static void indexStartEvents(
             List<String> startEvents,
-            Map<String, List<String>> iniciosByDest,
-            List<String> objEnlace) {
-        Set<String> objEnlaceSeen = new HashSet<>();
-        for (String ev : startEvents) {
-            String dest = eventDest(ev);
-            iniciosByDest.computeIfAbsent(dest, k -> new ArrayList<>()).add(ev);
-            if (objEnlaceSeen.add(dest)) {
-                objEnlace.add(dest);
+            Map<String, List<String>> startEventsByDestination,
+            List<String> linkObjects) {
+        Set<String> seenLinkObjects = new HashSet<>();
+        for (String event : startEvents) {
+            String destination = eventDest(event);
+            startEventsByDestination.computeIfAbsent(destination, k -> new ArrayList<>()).add(event);
+            if (seenLinkObjects.add(destination)) {
+                linkObjects.add(destination);
             }
         }
     }
 
     private static void indexEndEvents(
             List<String> endEvents,
-            Map<String, List<String>> finalesBySrc,
+            Map<String, List<String>> endEventsBySource,
             EndIndexTargets targets) {
-        for (String ev : endEvents) {
-            String src = eventSource(ev);
-            String dest = eventDest(ev);
-            finalesBySrc.computeIfAbsent(src, k -> new ArrayList<>()).add(ev);
-            targets.ftSet().add(src);
-            if (targets.objCSet().add(dest)) {
-                targets.objCierre().add(dest);
+        for (String event : endEvents) {
+            String source = eventSource(event);
+            String destination = eventDest(event);
+            endEventsBySource.computeIfAbsent(source, k -> new ArrayList<>()).add(event);
+            targets.endEventSources().add(source);
+            if (targets.closingObjectSet().add(destination)) {
+                targets.closingObjects().add(destination);
             }
         }
     }
 
     private static Map<String, List<String>> indexIntermediateEvents(List<String> intermediateEvents) {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        for (String ev : intermediateEvents) {
-            map.computeIfAbsent(eventSource(ev), k -> new ArrayList<>()).add(ev);
+        for (String event : intermediateEvents) {
+            map.computeIfAbsent(eventSource(event), k -> new ArrayList<>()).add(event);
         }
         return map;
     }
 
     private static Map<String, List<String>> indexSpecialEvents(List<String> events) {
         Map<String, List<String>> map = new LinkedHashMap<>();
-        for (String ev : events) {
-            String key = eventSource(ev) + "->" + eventDest(ev);
-            map.computeIfAbsent(key, k -> new ArrayList<>()).add(eventRelation(ev));
+        for (String event : events) {
+            String pairKey = eventSource(event) + "->" + eventDest(event);
+            map.computeIfAbsent(pairKey, k -> new ArrayList<>()).add(eventRelation(event));
         }
         return map;
     }
@@ -422,50 +424,53 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
             String pipelineId,
             PrologExtractedEvents extracted,
             IndexedExtractedEvents indexed) {
-        log.info("[STEP 4/7 - EVENTS EXTRACTED] [pipelineId={}] inicios={}, finales={}, intermedios={}, eventoEspecial={}, finalEspecial={} | linkObjects={}, ftSources={}, closingTargets={}",
+        log.info("[STEP 4/7 - EVENTS EXTRACTED] [pipelineId={}] startEvents={}, endEvents={}, intermediateEvents={}, specialEvents={}, specialEndEvents={} | linkObjects={}, endEventSources={}, closingTargets={}",
                 LogSanitizer.sanitize(pipelineId), extracted.startEvents().size(), extracted.endEvents().size(),
                 extracted.intermediateEvents().size(), extracted.specialEvents().size(), extracted.specialEndEvents().size(),
-                indexed.objEnlace().size(), indexed.ftSet().size(), indexed.objCierre().size());
+                indexed.linkObjects().size(), indexed.endEventSources().size(), indexed.closingObjects().size());
     }
 
     private void runShortPatternAssembly(
             String pipelineId,
             IndexedExtractedEvents indexed,
             AssemblyAccumulators acc) {
-        long shortStart = System.currentTimeMillis();
+        long shortStartMs = System.currentTimeMillis();
         ShortPatternContext shortCtx = new ShortPatternContext(
-                indexed.objEnlace(), indexed.objCierre(), indexed.iniciosByDest(),
-                indexed.eventoEspecialMap(), indexed.finalEspecialMap(),
+                indexed.linkObjects(), indexed.closingObjects(), indexed.startEventsByDestination(),
+                indexed.specialEventsByPair(), indexed.specialEndEventsByPair(),
                 acc.uniquePathways(), acc.limitReached());
         collectShortPatterns(shortCtx);
         log.info("[STEP 5/7 - SHORT PATTERNS] [pipelineId={}] Generated {} unique short pathways (2-3 events) in {} ms",
-                LogSanitizer.sanitize(pipelineId), acc.uniquePathways().size(), System.currentTimeMillis() - shortStart);
+                LogSanitizer.sanitize(pipelineId), acc.uniquePathways().size(), System.currentTimeMillis() - shortStartMs);
     }
 
     private void collectShortPatterns(ShortPatternContext ctx) {
-        for (String linkObj : ctx.objEnlace()) {
+        for (String linkObject : ctx.linkObjects()) {
             if (ctx.limitReached().get()) {
                 return;
             }
-            List<String> candidateInicios = ctx.iniciosByDest().getOrDefault(linkObj, Collections.emptyList());
-            if (candidateInicios.isEmpty()) {
+            List<String> candidateStartEvents = ctx.startEventsByDestination()
+                    .getOrDefault(linkObject, Collections.emptyList());
+            if (candidateStartEvents.isEmpty()) {
                 continue;
             }
-            collectShortPatternsForLink(ctx, linkObj, candidateInicios);
+            collectShortPatternsForLink(ctx, linkObject, candidateStartEvents);
         }
     }
 
     private void collectShortPatternsForLink(
             ShortPatternContext ctx,
-            String linkObj,
-            List<String> candidateInicios) {
-        for (String closingObj : ctx.objCierre()) {
+            String linkObject,
+            List<String> candidateStartEvents) {
+        for (String closingObject : ctx.closingObjects()) {
             if (ctx.limitReached().get()) {
                 return;
             }
-            List<String> specialRels = ctx.eventoEspecialMap().getOrDefault(linkObj + "->" + closingObj, Collections.emptyList());
-            for (String rel : specialRels) {
-                collectShortPatternsForSpecialEvent(ctx, candidateInicios, new SpecialLinkEvent(linkObj, rel, closingObj));
+            List<String> specialRelations = ctx.specialEventsByPair()
+                    .getOrDefault(linkObject + "->" + closingObject, Collections.emptyList());
+            for (String relation : specialRelations) {
+                collectShortPatternsForSpecialEvent(
+                        ctx, candidateStartEvents, new SpecialLinkEvent(linkObject, relation, closingObject));
                 if (ctx.limitReached().get()) {
                     return;
                 }
@@ -475,19 +480,20 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
 
     private void collectShortPatternsForSpecialEvent(
             ShortPatternContext ctx,
-            List<String> candidateInicios,
+            List<String> candidateStartEvents,
             SpecialLinkEvent special) {
-        String fin = special.linkObj() + "," + special.relation() + "," + special.closingObj();
+        String closingSegment = special.linkObject() + "," + special.relation() + "," + special.closingObject();
         boolean twoEventValid = isTwoEventRelationValid(special.relation());
 
-        for (String inEv : candidateInicios) {
-            String inSrc = eventSource(inEv);
-            if (twoEventValid && !special.closingObj().equals(inSrc)) {
-                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), inEv + ";" + fin)) {
+        for (String startEvent : candidateStartEvents) {
+            String startSource = eventSource(startEvent);
+            if (twoEventValid && !special.closingObject().equals(startSource)) {
+                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), startEvent + ";" + closingSegment)) {
                     return;
                 }
             }
-            if (collectThreeEventShortPatterns(ctx, inEv + ";" + fin, new ThreeEventTarget(inSrc, special.closingObj()))) {
+            if (collectThreeEventShortPatterns(
+                    ctx, startEvent + ";" + closingSegment, new ThreeEventTarget(startSource, special.closingObject()))) {
                 return;
             }
         }
@@ -497,11 +503,12 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
             ShortPatternContext ctx,
             String baseTwoEventPattern,
             ThreeEventTarget target) {
-        List<String> finalSpecials = ctx.finalEspecialMap()
-                .getOrDefault(target.startSource() + "->" + target.closingObj(), Collections.emptyList());
-        for (String fe : finalSpecials) {
-            if (isRegulatoryRelation(fe)) {
-                String pattern = baseTwoEventPattern + ";" + target.startSource() + "," + fe + "," + target.closingObj();
+        List<String> specialEndRelations = ctx.specialEndEventsByPair()
+                .getOrDefault(target.startSource() + "->" + target.closingObject(), Collections.emptyList());
+        for (String specialEndRelation : specialEndRelations) {
+            if (isRegulatoryRelation(specialEndRelation)) {
+                String pattern = baseTwoEventPattern + ";" + target.startSource()
+                        + "," + specialEndRelation + "," + target.closingObject();
                 if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), pattern)) {
                     return true;
                 }
@@ -510,24 +517,24 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         return false;
     }
 
-    private void runMultiStepDfs(TraversalContext ctx, List<String> objEnlace) {
-        long lastLogTime = System.currentTimeMillis();
+    private void runMultiStepDfs(TraversalContext ctx, List<String> linkObjects) {
+        long lastLogTimeMs = System.currentTimeMillis();
         log.info("[STEP 6/7 - DFS MULTI-STEP] [pipelineId={}] Starting multi-step DFS across {} link objects (effectiveMaxDepth={}, maxPathwaysLimit={}, timeout={}s)",
-                LogSanitizer.sanitize(ctx.pipelineId()), objEnlace.size(), ctx.maxAllowedDepth(), maxPathwaysLimit, executionTimeoutSeconds);
+                LogSanitizer.sanitize(ctx.pipelineId()), linkObjects.size(), ctx.maxAllowedDepth(), maxPathwaysLimit, executionTimeoutSeconds);
 
-        for (int idx = 0; idx < objEnlace.size(); idx++) {
+        for (int idx = 0; idx < linkObjects.size(); idx++) {
             if (ctx.limitReached().get() || System.currentTimeMillis() > ctx.deadlineMs()) {
                 ctx.limitReached().set(true);
                 break;
             }
-            intermediosDFSOptimized(ctx, new HashSet<>(), new DfsNodeState(objEnlace.get(idx), "", 0));
-            lastLogTime = logDfsProgressIfNeeded(ctx, new DfsProgressSnapshot(idx, objEnlace.size(), lastLogTime));
+            exploreIntermediatePathsDfs(ctx, new HashSet<>(), new DfsNodeState(linkObjects.get(idx), "", 0));
+            lastLogTimeMs = logDfsProgressIfNeeded(ctx, new DfsProgressSnapshot(idx, linkObjects.size(), lastLogTimeMs));
         }
 
         if (ctx.limitReached().get()) {
             log.warn("[STEP 6/7 - DFS LIMIT REACHED] [pipelineId={}] Search stopped safely at {} unique pathways (maxLimit={}, timeout={}s, elapsed={} ms)",
                     LogSanitizer.sanitize(ctx.pipelineId()), ctx.uniquePathways().size(), maxPathwaysLimit,
-                    executionTimeoutSeconds, System.currentTimeMillis() - ctx.startTime());
+                    executionTimeoutSeconds, System.currentTimeMillis() - ctx.startTimeMs());
         }
     }
 
@@ -539,11 +546,11 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         int pct = snapshot.total() == 0 ? 100 : (int) ((snapshot.index() + 1) * 100L / snapshot.total());
         log.info("[STEP 6/7 - DFS PROGRESS] [pipelineId={}] Link object {}/{} ({}%) | uniquePathways={} | dfsNodesVisited={} | elapsed={} ms",
                 LogSanitizer.sanitize(ctx.pipelineId()), snapshot.index() + 1, snapshot.total(), pct,
-                ctx.uniquePathways().size(), ctx.dfsVisitedNodes().get(), now - ctx.startTime());
+                ctx.uniquePathways().size(), ctx.dfsVisitedNodes().get(), now - ctx.startTimeMs());
         return now;
     }
 
-    private void intermediosDFSOptimized(
+    private void exploreIntermediatePathsDfs(
             TraversalContext ctx,
             Set<String> visitedInPath,
             DfsNodeState state) {
@@ -551,29 +558,31 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
             return;
         }
 
-        visitedInPath.add(state.objini());
-        for (String even : ctx.intermediosMap().getOrDefault(state.objini(), Collections.emptyList())) {
+        visitedInPath.add(state.currentNode());
+        for (String intermediateEvent : ctx.intermediateEventsBySource().getOrDefault(state.currentNode(), Collections.emptyList())) {
             if (ctx.limitReached().get()) {
                 break;
             }
-            String dest = eventDest(even);
-            if (visitedInPath.contains(dest) || !hasRemainingClosingObject(ctx.objCierre(), visitedInPath, dest)) {
+            String destination = eventDest(intermediateEvent);
+            if (visitedInPath.contains(destination)
+                    || !hasRemainingClosingObject(ctx.closingObjects(), visitedInPath, destination)) {
                 continue;
             }
-            String nextPatron = state.patron() + ";" + even;
-            if (ctx.ftSet().contains(dest)) {
-                visitedInPath.add(dest);
-                encadenarPatronOptimized(ctx, visitedInPath, nextPatron);
-                visitedInPath.remove(dest);
+            String nextPattern = state.currentPattern() + ";" + intermediateEvent;
+            if (ctx.endEventSources().contains(destination)) {
+                visitedInPath.add(destination);
+                chainCompletedPathway(ctx, visitedInPath, nextPattern);
+                visitedInPath.remove(destination);
                 if (ctx.limitReached().get()) {
                     break;
                 }
             }
             if (state.currentDepth() < ctx.maxAllowedDepth()) {
-                intermediosDFSOptimized(ctx, visitedInPath, new DfsNodeState(dest, nextPatron, state.currentDepth() + 1));
+                exploreIntermediatePathsDfs(
+                        ctx, visitedInPath, new DfsNodeState(destination, nextPattern, state.currentDepth() + 1));
             }
         }
-        visitedInPath.remove(state.objini());
+        visitedInPath.remove(state.currentNode());
     }
 
     private boolean isDfsBudgetExhausted(TraversalContext ctx) {
@@ -592,45 +601,48 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         return false;
     }
 
-    private void encadenarPatronOptimized(
+    private void chainCompletedPathway(
             TraversalContext ctx,
             Set<String> visitedInPath,
-            String patron) {
-        String primero = extractFirstSource(patron);
-        String ultimo = extractLastDest(patron);
+            String intermediatePattern) {
+        String firstIntermediateSource = extractFirstSource(intermediatePattern);
+        String lastIntermediateDest = extractLastDest(intermediatePattern);
 
-        List<String> candidateInicios = ctx.iniciosByDest().getOrDefault(primero, Collections.emptyList());
-        List<String> candidateFinales = ctx.finalesBySrc().getOrDefault(ultimo, Collections.emptyList());
-        if (candidateInicios.isEmpty() || candidateFinales.isEmpty()) {
+        List<String> candidateStartEvents = ctx.startEventsByDestination()
+                .getOrDefault(firstIntermediateSource, Collections.emptyList());
+        List<String> candidateEndEvents = ctx.endEventsBySource()
+                .getOrDefault(lastIntermediateDest, Collections.emptyList());
+        if (candidateStartEvents.isEmpty() || candidateEndEvents.isEmpty()) {
             return;
         }
 
-        Set<String> patronesConInicio = prependValidStartEvents(candidateInicios, visitedInPath, patron);
-        appendValidEndEvents(ctx, patronesConInicio, candidateFinales);
+        Set<String> patternsWithStart = prependValidStartEvents(
+                candidateStartEvents, visitedInPath, intermediatePattern);
+        appendValidEndEvents(ctx, patternsWithStart, candidateEndEvents);
     }
 
     private static Set<String> prependValidStartEvents(
-            List<String> candidateInicios,
+            List<String> candidateStartEvents,
             Set<String> visitedInPath,
-            String patron) {
-        Set<String> patronesSeen = new LinkedHashSet<>();
-        for (String objin : candidateInicios) {
-            if (!visitedInPath.contains(eventSource(objin))) {
-                patronesSeen.add(objin + patron);
+            String intermediatePattern) {
+        Set<String> patternsWithStart = new LinkedHashSet<>();
+        for (String startEvent : candidateStartEvents) {
+            if (!visitedInPath.contains(eventSource(startEvent))) {
+                patternsWithStart.add(startEvent + intermediatePattern);
             }
         }
-        return patronesSeen;
+        return patternsWithStart;
     }
 
     private void appendValidEndEvents(
             TraversalContext ctx,
-            Set<String> patronesConInicio,
-            List<String> candidateFinales) {
-        for (String pattern : patronesConInicio) {
-            for (String fin : candidateFinales) {
-                String fullPattern = pattern + ";" + fin;
-                List<String> objs = listObjectsPatron(fullPattern);
-                if (ctx.objCSet().contains(objs.get(objs.size() - 1))) {
+            Set<String> patternsWithStart,
+            List<String> candidateEndEvents) {
+        for (String pattern : patternsWithStart) {
+            for (String endEvent : candidateEndEvents) {
+                String fullPattern = pattern + ";" + endEvent;
+                List<String> objects = extractPathwayObjects(fullPattern);
+                if (ctx.closingObjectSet().contains(objects.get(objects.size() - 1))) {
                     if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), fullPattern)) {
                         return;
                     }
@@ -767,11 +779,14 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     // Pure Helper Functions
     // -------------------------------------------------------------------------
 
-    private static boolean hasRemainingClosingObject(List<String> objCierre, Set<String> visitedInPath, String currentDest) {
-        if (objCierre.isEmpty()) return false;
-        if (objCierre.size() > visitedInPath.size() + 1) return true;
-        for (String c : objCierre) {
-            if (!c.equals(currentDest) && !visitedInPath.contains(c)) return true;
+    private static boolean hasRemainingClosingObject(
+            List<String> closingObjects,
+            Set<String> visitedInPath,
+            String currentDestination) {
+        if (closingObjects.isEmpty()) return false;
+        if (closingObjects.size() > visitedInPath.size() + 1) return true;
+        for (String closingObject : closingObjects) {
+            if (!closingObject.equals(currentDestination) && !visitedInPath.contains(closingObject)) return true;
         }
         return false;
     }
@@ -785,28 +800,28 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         return "regulate".equals(classified) || "inhibit".equals(classified);
     }
 
-    private static String extractFirstSource(String patron) {
-        int firstSemi = patron.indexOf(';', 1);
-        String firstEv = firstSemi > 0 ? patron.substring(1, firstSemi) : patron.substring(1);
-        return eventSource(firstEv);
+    private static String extractFirstSource(String pattern) {
+        int firstSemi = pattern.indexOf(';', 1);
+        String firstEvent = firstSemi > 0 ? pattern.substring(1, firstSemi) : pattern.substring(1);
+        return eventSource(firstEvent);
     }
 
-    private static String extractLastDest(String patron) {
-        int lastSemi = patron.lastIndexOf(';');
-        String lastEv = lastSemi >= 0 ? patron.substring(lastSemi + 1) : patron;
-        return eventDest(lastEv);
+    private static String extractLastDest(String pattern) {
+        int lastSemi = pattern.lastIndexOf(';');
+        String lastEvent = lastSemi >= 0 ? pattern.substring(lastSemi + 1) : pattern;
+        return eventDest(lastEvent);
     }
 
-    private static List<String> listObjectsPatron(String patron) {
-        List<String> res = new ArrayList<>();
-        for (String ev : patron.split(";")) {
-            if (ev.isBlank()) continue;
-            String first = eventSource(ev);
-            String second = eventDest(ev);
-            if (!res.contains(first)) res.add(first);
-            if (!res.contains(second)) res.add(second);
+    private static List<String> extractPathwayObjects(String pattern) {
+        List<String> objects = new ArrayList<>();
+        for (String event : pattern.split(";")) {
+            if (event.isBlank()) continue;
+            String first = eventSource(event);
+            String second = eventDest(event);
+            if (!objects.contains(first)) objects.add(first);
+            if (!objects.contains(second)) objects.add(second);
         }
-        return res;
+        return objects;
     }
 
     private static String eventSource(String ev) {
@@ -904,27 +919,27 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     }
 
     private record IndexedExtractedEvents(
-            Map<String, List<String>> iniciosByDest,
-            List<String> objEnlace,
-            Map<String, List<String>> finalesBySrc,
-            List<String> objCierre,
-            Set<String> objCSet,
-            Set<String> ftSet,
-            Map<String, List<String>> intermediosMap,
-            Map<String, List<String>> eventoEspecialMap,
-            Map<String, List<String>> finalEspecialMap) {
+            Map<String, List<String>> startEventsByDestination,
+            List<String> linkObjects,
+            Map<String, List<String>> endEventsBySource,
+            List<String> closingObjects,
+            Set<String> closingObjectSet,
+            Set<String> endEventSources,
+            Map<String, List<String>> intermediateEventsBySource,
+            Map<String, List<String>> specialEventsByPair,
+            Map<String, List<String>> specialEndEventsByPair) {
     }
 
-    private record EndIndexTargets(List<String> objCierre, Set<String> objCSet, Set<String> ftSet) {
+    private record EndIndexTargets(List<String> closingObjects, Set<String> closingObjectSet, Set<String> endEventSources) {
     }
 
     private record AssemblyAccumulators(Set<String> uniquePathways, AtomicBoolean limitReached) {
     }
 
-    private record SpecialLinkEvent(String linkObj, String relation, String closingObj) {
+    private record SpecialLinkEvent(String linkObject, String relation, String closingObject) {
     }
 
-    private record ThreeEventTarget(String startSource, String closingObj) {
+    private record ThreeEventTarget(String startSource, String closingObject) {
     }
 
     private record DfsProgressSnapshot(int index, int total, long lastLogTimeMs) {

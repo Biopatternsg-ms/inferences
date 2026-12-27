@@ -58,11 +58,11 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
 
     private static final String DYNAMIC_RUNNER_TEMPLATE_PATH = "/prolog/dynamic_runner.pl";
     private static final String RUNNER_FILE_NAME = "dump_runner.pl";
-    private static final String INICIOS_JSON = "inicios.json";
-    private static final String FINALES_JSON = "finales.json";
-    private static final String INTERMEDIOS_JSON = "intermedios.json";
-    private static final String EVENTO_ESPECIAL_JSON = "evento_especial.json";
-    private static final String FINAL_ESPECIAL_JSON = "final_especial.json";
+    private static final String START_EVENTS_JSON = "start_events.json";
+    private static final String END_EVENTS_JSON = "end_events.json";
+    private static final String INTERMEDIATE_EVENTS_JSON = "intermediate_events.json";
+    private static final String SPECIAL_EVENTS_JSON = "special_events.json";
+    private static final String SPECIAL_END_EVENTS_JSON = "special_end_events.json";
     private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
             .build();
@@ -126,25 +126,25 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
     }
 
     private Path prepareWorkspace(String pipelineId, PrologDynamicExecutionRequest request) throws IOException {
-        Path ramDir = Files.createTempDirectory("biopatterns_infer_" + pipelineId + "_");
-        Path objFile = writeFile(ramDir, "pathwaysObjects.pl", request.objectsPrologContent());
-        Path kbFile = writeFile(ramDir, "kBase_optimized.pl", request.kbPrologContent());
+        Path workspaceDir = Files.createTempDirectory("biopatterns_infer_" + pipelineId + "_");
+        Path objectsFile = writeFile(workspaceDir, "pathwaysObjects.pl", request.objectsPrologContent());
+        Path knowledgeBaseFile = writeFile(workspaceDir, "kBase_optimized.pl", request.kbPrologContent());
 
         DynamicRunnerContext runnerCtx = new DynamicRunnerContext(
-                objFile,
-                kbFile,
-                ramDir.resolve(INICIOS_JSON),
-                ramDir.resolve(FINALES_JSON),
-                ramDir.resolve(INTERMEDIOS_JSON),
-                ramDir.resolve(EVENTO_ESPECIAL_JSON),
-                ramDir.resolve(FINAL_ESPECIAL_JSON),
-                request.hasClosingFilter() ? "    closing_obj(B),\n" : "",
+                objectsFile,
+                knowledgeBaseFile,
+                workspaceDir.resolve(START_EVENTS_JSON),
+                workspaceDir.resolve(END_EVENTS_JSON),
+                workspaceDir.resolve(INTERMEDIATE_EVENTS_JSON),
+                workspaceDir.resolve(SPECIAL_EVENTS_JSON),
+                workspaceDir.resolve(SPECIAL_END_EVENTS_JSON),
+                request.hasClosingFilter() ? "    closing_obj(Target),\n" : "",
                 request.input()
         );
 
         String runnerContent = buildDynamicRunnerScript(runnerCtx);
-        writeFile(ramDir, RUNNER_FILE_NAME, runnerContent);
-        return ramDir;
+        writeFile(workspaceDir, RUNNER_FILE_NAME, runnerContent);
+        return workspaceDir;
     }
 
     private static Path writeFile(Path directory, String fileName, String content) throws IOException {
@@ -158,20 +158,20 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
         String runnerTemplate = loadPrologTemplate(DYNAMIC_RUNNER_TEMPLATE_PATH);
 
         return runnerTemplate
-                .replace("{obj_file}", normalizePath(ctx.objFile().toString()))
-                .replace("{kb_file}", normalizePath(ctx.kbFile().toString()))
-                .replace("{start_first_roles}", buildStartRoleDisjunction(input.getStartFirstRoles(), "A", "ligand"))
-                .replace("{start_second_roles}", buildStartRoleDisjunction(input.getStartSecondRoles(), "B", "protein"))
-                .replace("{intermediate_first_roles}", buildStartRoleDisjunction(input.getIntermediateFirstRoles(), "A", "protein"))
-                .replace("{intermediate_second_roles}", buildStartRoleDisjunction(input.getIntermediateSecondRoles(), "B", "protein"))
-                .replace("{end_first_roles}", buildStartRoleDisjunction(input.getEndFirstRoles(), "A", "protein"))
-                .replace("{end_second_roles}", buildStartRoleDisjunction(input.getEndSecondRoles(), "B", "protein"))
+                .replace("{objects_file}", normalizePath(ctx.objectsFile().toString()))
+                .replace("{knowledge_base_file}", normalizePath(ctx.knowledgeBaseFile().toString()))
+                .replace("{start_first_roles}", buildStartRoleDisjunction(input.getStartFirstRoles(), "Source", "ligand"))
+                .replace("{start_second_roles}", buildStartRoleDisjunction(input.getStartSecondRoles(), "Target", "protein"))
+                .replace("{intermediate_first_roles}", buildStartRoleDisjunction(input.getIntermediateFirstRoles(), "Source", "protein"))
+                .replace("{intermediate_second_roles}", buildStartRoleDisjunction(input.getIntermediateSecondRoles(), "Target", "protein"))
+                .replace("{end_first_roles}", buildStartRoleDisjunction(input.getEndFirstRoles(), "Source", "protein"))
+                .replace("{end_second_roles}", buildStartRoleDisjunction(input.getEndSecondRoles(), "Target", "protein"))
                 .replace("{closing_filter}", ctx.closingFilter())
-                .replace("{inicios_file}", normalizePath(ctx.iniciosFile().toString()))
-                .replace("{finales_file}", normalizePath(ctx.finalesFile().toString()))
-                .replace("{intermedios_file}", normalizePath(ctx.intermediosFile().toString()))
-                .replace("{ev_esp_file}", normalizePath(ctx.evEspFile().toString()))
-                .replace("{fin_esp_file}", normalizePath(ctx.finEspFile().toString()));
+                .replace("{start_events_file}", normalizePath(ctx.startEventsFile().toString()))
+                .replace("{end_events_file}", normalizePath(ctx.endEventsFile().toString()))
+                .replace("{intermediate_events_file}", normalizePath(ctx.intermediateEventsFile().toString()))
+                .replace("{special_events_file}", normalizePath(ctx.specialEventsFile().toString()))
+                .replace("{special_end_events_file}", normalizePath(ctx.specialEndEventsFile().toString()));
     }
 
     private static String loadPrologTemplate(String resourcePath) throws IOException {
@@ -251,11 +251,11 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
 
     private PrologExtractedEvents loadExtractedEvents(Path workspaceDir, long prologElapsed) throws IOException {
         return new PrologExtractedEvents(
-                loadEventsJson(workspaceDir, INICIOS_JSON),
-                loadEventsJson(workspaceDir, FINALES_JSON),
-                loadEventsJson(workspaceDir, INTERMEDIOS_JSON),
-                loadEventsJson(workspaceDir, EVENTO_ESPECIAL_JSON),
-                loadEventsJson(workspaceDir, FINAL_ESPECIAL_JSON),
+                loadEventsJson(workspaceDir, START_EVENTS_JSON),
+                loadEventsJson(workspaceDir, END_EVENTS_JSON),
+                loadEventsJson(workspaceDir, INTERMEDIATE_EVENTS_JSON),
+                loadEventsJson(workspaceDir, SPECIAL_EVENTS_JSON),
+                loadEventsJson(workspaceDir, SPECIAL_END_EVENTS_JSON),
                 prologElapsed
         );
     }
