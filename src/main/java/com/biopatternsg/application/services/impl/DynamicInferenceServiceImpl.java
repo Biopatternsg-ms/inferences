@@ -16,6 +16,7 @@
 package com.biopatternsg.application.services.impl;
 
 import com.biopatternsg.application.services.DynamicInferenceService;
+import com.biopatternsg.application.services.KnowledgeBaseSummarizerService;
 import com.biopatternsg.application.services.PathwayGraphConsolidationService;
 import com.biopatternsg.application.services.PathwayGroupingService;
 import com.biopatternsg.application.services.PathwayRoleEnricher;
@@ -66,6 +67,7 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     private static final long PROGRESS_LOG_INTERVAL_MS = 2000L;
 
     private final PrologExecutionPort prologExecutionPort;
+    private final KnowledgeBaseSummarizerService knowledgeBaseSummarizerService;
     private final PathwayGroupingService pathwayGroupingService;
     private final PathwayGraphConsolidationService pathwayGraphConsolidationService;
     private final int maxPathwaysLimit;
@@ -74,11 +76,13 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     @Inject
     public DynamicInferenceServiceImpl(
             PrologExecutionPort prologExecutionPort,
+            KnowledgeBaseSummarizerService knowledgeBaseSummarizerService,
             PathwayGroupingService pathwayGroupingService,
             PathwayGraphConsolidationService pathwayGraphConsolidationService,
             @ConfigProperty(name = "inference.max-pathways", defaultValue = "200000") int maxPathwaysLimit,
             @ConfigProperty(name = "inference.execution-timeout-seconds", defaultValue = "180") int executionTimeoutSeconds) {
         this.prologExecutionPort = prologExecutionPort;
+        this.knowledgeBaseSummarizerService = knowledgeBaseSummarizerService;
         this.pathwayGroupingService = pathwayGroupingService;
         this.pathwayGraphConsolidationService = pathwayGraphConsolidationService;
         this.maxPathwaysLimit = maxPathwaysLimit > 0 ? maxPathwaysLimit : DEFAULT_MAX_PATHWAYS;
@@ -91,6 +95,7 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
             int executionTimeoutSeconds) {
         this(
                 prologExecutionPort,
+                new KnowledgeBaseSummarizerServiceImpl(),
                 new PathwayGroupingServiceImpl(),
                 new PathwayGraphConsolidationServiceImpl(),
                 maxPathwaysLimit,
@@ -113,18 +118,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         } catch (Throwable t) {
             throw handleExecutionError(pipelineId, timing.startTimeMs(), t);
         }
-    }
-
-    @Override
-    public List<PathwayEvent> summarizeKnowledgeBase(List<PathwayEvent> events) {
-        if (events == null) {
-            return Collections.emptyList();
-        }
-        Map<String, PathwayEvent> uniqueEvents = new LinkedHashMap<>();
-        for (PathwayEvent ev : events) {
-            mergeSummarizedEvent(uniqueEvents, ev);
-        }
-        return new ArrayList<>(uniqueEvents.values());
     }
 
     // -------------------------------------------------------------------------
@@ -159,7 +152,7 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         indexSourceEvents(sourceEvents, eventIdMap, eventPubmedMap);
 
         List<PathwayEvent> effectiveEvents = input.isSummarizeKb()
-                ? summarizeKnowledgeBase(sourceEvents)
+                ? knowledgeBaseSummarizerService.summarize(sourceEvents)
                 : sourceEvents;
         String kbPl = buildKbProlog(effectiveEvents, allObjectNames, primaryRoleMap);
 
@@ -235,7 +228,7 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         }
         String first = normalizeObjectName(ev.getFirst());
         String relation = sanitizeRelationToken(ev.getRelation());
-        String normalizedRelation = normalizeRelation(relation);
+        String normalizedRelation = knowledgeBaseSummarizerService.normalizeRelation(relation);
         String second = normalizeObjectName(ev.getSecond());
         String rawKey = first + "|" + relation + "|" + second;
         String normKey = first + "|" + normalizedRelation + "|" + second;
@@ -726,12 +719,12 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
                 .build();
     }
 
-    private static PathwayEvent buildPathwayEvent(DomainBuildContext ctx, String segment, int position) {
+    private PathwayEvent buildPathwayEvent(DomainBuildContext ctx, String segment, int position) {
         String first = unquoteAtom(eventSource(segment));
         String rel = unquoteAtom(eventRelation(segment));
         String second = unquoteAtom(eventDest(segment));
         String eventKey = first + "|" + rel + "|" + second;
-        String normEventKey = first + "|" + normalizeRelation(rel) + "|" + second;
+        String normEventKey = first + "|" + knowledgeBaseSummarizerService.normalizeRelation(rel) + "|" + second;
         String eventId = ctx.eventIdMap().getOrDefault(eventKey, ctx.eventIdMap().get(normEventKey));
         List<String> pmids = ctx.eventPubmedMap().getOrDefault(
                 eventId != null ? eventId : "",
@@ -773,29 +766,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     // -------------------------------------------------------------------------
     // Pure Helper Functions
     // -------------------------------------------------------------------------
-
-    private static void mergeSummarizedEvent(Map<String, PathwayEvent> uniqueEvents, PathwayEvent ev) {
-        String normalizedRel = normalizeRelation(ev.getRelation());
-        String key = ev.getFirst() + "|" + normalizedRel + "|" + ev.getSecond();
-        PathwayEvent existing = uniqueEvents.get(key);
-        if (existing == null) {
-            uniqueEvents.put(key, PathwayEvent.builder()
-                    .id(ev.getId())
-                    .first(ev.getFirst())
-                    .relation(normalizedRel)
-                    .second(ev.getSecond())
-                    .pubmedIds(ev.getPubmedIds() != null ? new ArrayList<>(ev.getPubmedIds()) : new ArrayList<>())
-                    .build());
-            return;
-        }
-        if (ev.getPubmedIds() != null && !ev.getPubmedIds().isEmpty()) {
-            for (String pmid : ev.getPubmedIds()) {
-                if (!existing.getPubmedIds().contains(pmid)) {
-                    existing.getPubmedIds().add(pmid);
-                }
-            }
-        }
-    }
 
     private static boolean hasRemainingClosingObject(List<String> objCierre, Set<String> visitedInPath, String currentDest) {
         if (objCierre.isEmpty()) return false;
@@ -911,19 +881,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
             case "gene" -> "gene";
             case "protein" -> "protein";
             default -> null;
-        };
-    }
-
-    private static String normalizeRelation(String rel) {
-        if (rel == null) return "association";
-        String r = sanitizeRelationToken(rel);
-        return switch (r) {
-            case "cause", "induce", "stimulate", "stimulation", "activate",
-                 "up_regulate", "promote", "enhance", "increase" -> "positive_correlation";
-            case "inhibit", "inhibition", "suppress", "down_regulate", "repress",
-                 "block", "decrease", "prevent", "prevention", "reduce" -> "negative_correlation";
-            case "interact", "complex", "colocalize" -> "bind";
-            default -> r;
         };
     }
 

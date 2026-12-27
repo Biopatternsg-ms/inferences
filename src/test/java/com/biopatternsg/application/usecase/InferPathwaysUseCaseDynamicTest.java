@@ -16,8 +16,10 @@
 package com.biopatternsg.application.usecase;
 
 import com.biopatternsg.application.services.DynamicInferenceService;
+import com.biopatternsg.application.services.KnowledgeBaseSummarizerService;
 import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.application.services.impl.DynamicInferenceServiceImpl;
+import com.biopatternsg.application.services.impl.KnowledgeBaseSummarizerServiceImpl;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
@@ -100,7 +102,8 @@ class InferPathwaysUseCaseDynamicTest {
                 new PathwayEvent("TLR4", "complex", "MYD88")
         );
 
-        List<PathwayEvent> summarized = dynamicInferenceService.summarizeKnowledgeBase(rawEvents);
+        KnowledgeBaseSummarizerService summarizerService = new KnowledgeBaseSummarizerServiceImpl();
+        List<PathwayEvent> summarized = summarizerService.summarize(rawEvents);
 
         // TLR4 -> stimulate -> IRF3 and TLR4 -> activate -> IRF3 both map to positive_correlation, so deduplicated to 1
         assertEquals(3, summarized.size());

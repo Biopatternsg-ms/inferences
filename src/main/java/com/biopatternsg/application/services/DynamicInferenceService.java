@@ -17,9 +17,6 @@ package com.biopatternsg.application.services;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
-import com.biopatternsg.domain.model.PathwayEvent;
-
-import java.util.List;
 
 /**
  * Application service encapsulating in-memory dynamic pathway inference:
@@ -29,6 +26,4 @@ import java.util.List;
 public interface DynamicInferenceService {
 
     DynamicExecutionResult execute(DynamicInferenceInput input);
-
-    List<PathwayEvent> summarizeKnowledgeBase(List<PathwayEvent> events);
 }
