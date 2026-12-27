@@ -24,6 +24,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 
+/**
+ * @deprecated Not consumed by any service or UI client. Scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 @Slf4j
 @ApplicationScoped
 @RequiredArgsConstructor

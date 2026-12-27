@@ -19,6 +19,10 @@ import com.biopatternsg.domain.model.Inference;
 
 import java.util.List;
 
+/**
+ * @deprecated Not consumed by any service or UI client. Scheduled for removal.
+ */
+@Deprecated(forRemoval = true)
 public interface GetAllInferences {
 
     List<Inference> execute();

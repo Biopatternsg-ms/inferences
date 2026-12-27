@@ -117,10 +117,15 @@ public class InferenceController {
 
     @GET
     @Path("/pathways/from-files")
-    @Operation(summary = "Generate biological pathways from files", description = "Generates biological pathways from physical Prolog files and writes output/pathways_generated.txt without persisting to MongoDB")
+    @Deprecated(forRemoval = true)
+    @Operation(
+            summary = "Generate biological pathways from files (Deprecated)",
+            description = "Deprecated legacy diagnostic endpoint. Generates biological pathways from physical Prolog files and writes output/pathways_generated.txt without persisting to MongoDB. Use POST /inferences/pathways/run instead.",
+            deprecated = true
+    )
     @APIResponse(responseCode = "200", description = "Generation statistics and output file path")
     public Response generatePathwaysFromFiles() {
-        log.info("Received request to generate biological pathways from physical files");
+        log.warn("Received request to deprecated endpoint GET /inferences/pathways/from-files");
         Map<String, Object> result = generatePathwaysFromFiles.generateFromFiles();
         return Response.ok(result).build();
     }
@@ -195,14 +200,18 @@ public class InferenceController {
 
     @GET
     @Path("/pathways/{pipelineId}/graph")
-    @Operation(summary = "Get consolidated pathway graph for pipeline",
-            description = "Returns the consolidated biological pathway graph (nodes and edges with pathway frequencies) for the specified pipelineId")
+    @Deprecated(forRemoval = true)
+    @Operation(summary = "Get consolidated pathway graph for pipeline (Deprecated)",
+            description = "Deprecated alias endpoint. Use GET /inferences/pathway-graphs/{pipelineId} instead.",
+            deprecated = true)
     @APIResponses({
             @APIResponse(responseCode = "200", description = "Pathway graph found",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PathwayGraphResponseDTO.class))),
             @APIResponse(responseCode = "404", description = "Pathway graph not found for pipelineId")
     })
     public Response getPathwayGraph(@PathParam("pipelineId") String pipelineId) {
+        log.warn("Received request to deprecated endpoint GET /inferences/pathways/{}/graph; prefer GET /inferences/pathway-graphs/{}",
+                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(pipelineId));
         return getPathwayGraphByPipelineId(pipelineId);
     }
 
@@ -356,13 +365,17 @@ public class InferenceController {
     }
 
     @GET
-    @Operation(summary = "List all inferences", description = "Retrieves all inference records stored in MongoDB")
+    @Deprecated(forRemoval = true)
+    @Operation(summary = "List all inferences (Deprecated)",
+            description = "Deprecated unused endpoint. Retrieves all inference records stored in MongoDB.",
+            deprecated = true)
     @APIResponse(
             responseCode = "200",
             description = "List of inferences",
             content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = SchemaType.ARRAY, implementation = InferenceResponseDTO.class))
     )
     public Response getAllInferences() {
+        log.warn("Received request to deprecated endpoint GET /inferences");
         List<InferenceResponseDTO> list = getAllInferences.execute().stream()
                 .map(InferenceMapper::modelToResponse)
                 .toList();
@@ -371,7 +384,10 @@ public class InferenceController {
 
     @GET
     @Path("/{id}")
-    @Operation(summary = "Get inference by ID", description = "Retrieves a specific inference record by its MongoDB ID")
+    @Deprecated(forRemoval = true)
+    @Operation(summary = "Get inference by ID (Deprecated)",
+            description = "Deprecated unused endpoint. Use GET /inferences/pipeline/{pipelineId} instead.",
+            deprecated = true)
     @APIResponses({
             @APIResponse(
                     responseCode = "200",
@@ -381,6 +397,8 @@ public class InferenceController {
             @APIResponse(responseCode = "404", description = "Inference not found")
     })
     public Response getInferenceById(@PathParam("id") String id) {
+        log.warn("Received request to deprecated endpoint GET /inferences/{}; prefer GET /inferences/pipeline/{pipelineId}",
+                LogSanitizer.sanitize(id));
         return getInferenceById.execute(id)
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())

@@ -28,5 +28,9 @@ public interface PrologExecutionPort {
 
     PrologExtractedEvents executeDynamicProlog(PrologDynamicExecutionRequest request);
 
+    /**
+     * @deprecated Legacy file-based pathway generation. Use {@link #executeDynamicProlog(PrologDynamicExecutionRequest)} instead.
+     */
+    @Deprecated(forRemoval = true)
     Map<String, Object> generatePathwaysFromFiles();
 }

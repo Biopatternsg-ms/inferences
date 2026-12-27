@@ -24,7 +24,10 @@ import java.util.Map;
 
 /**
  * Use case for generating biological pathways from legacy physical Prolog files.
+ *
+ * @deprecated Legacy diagnostic/benchmark flow over static files. Use {@link RunPipelineInferenceUseCase} instead.
  */
+@Deprecated(forRemoval = true)
 @ApplicationScoped
 @RequiredArgsConstructor
 public class GeneratePathwaysFromFilesUseCase implements GeneratePathwaysFromFiles {

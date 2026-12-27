@@ -19,7 +19,10 @@ import java.util.Map;
 
 /**
  * Inbound port for legacy file-based pathway generation.
+ *
+ * @deprecated Legacy diagnostic/benchmark flow over static files. Use {@link RunPipelineInference} instead.
  */
+@Deprecated(forRemoval = true)
 public interface GeneratePathwaysFromFiles {
 
     Map<String, Object> generateFromFiles();

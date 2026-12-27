@@ -19,6 +19,10 @@ import com.biopatternsg.domain.model.Inference;
 
 import java.util.Optional;
 
+/**
+ * @deprecated Not consumed by any service or UI client. Use {@link GetInferenceByPipelineId} instead.
+ */
+@Deprecated(forRemoval = true)
 public interface GetInferenceById {
 
     Optional<Inference> execute(String id);
