@@ -297,7 +297,7 @@ class InferenceControllerTest {
                 .body("{\"pipelineId\": \"pipeline-test-123\", \"alignedObjects\": [\"BRCA1\"]}")
                 .when().post("/inferences/find-roles")
                 .then()
-                .statusCode(405);
+                .statusCode(404);
 
         given()
                 .when().get("/inferences/biological-objects/pipeline-test-123")
