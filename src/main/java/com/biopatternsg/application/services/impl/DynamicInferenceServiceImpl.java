@@ -17,16 +17,17 @@ package com.biopatternsg.application.services.impl;
 
 import com.biopatternsg.application.services.DynamicInferenceService;
 import com.biopatternsg.application.services.KnowledgeBaseSummarizerService;
+import com.biopatternsg.application.services.PathwayAssemblyService;
 import com.biopatternsg.application.services.PathwayGraphConsolidationService;
 import com.biopatternsg.application.services.PathwayGroupingService;
 import com.biopatternsg.application.services.PathwayRoleEnricher;
 import com.biopatternsg.domain.model.BiologicalPathway;
-import com.biopatternsg.domain.model.DfsNodeState;
 import com.biopatternsg.domain.model.DomainBuildContext;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
 import com.biopatternsg.domain.model.GroupedPathway;
 import com.biopatternsg.domain.model.KbObject;
+import com.biopatternsg.domain.model.PathwayAssemblyRequest;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.model.PathwayGraph;
 import com.biopatternsg.domain.model.PathwayGraphBuildRequest;
@@ -34,8 +35,6 @@ import com.biopatternsg.domain.model.PathwayGroupingRequest;
 import com.biopatternsg.domain.model.PathwayObject;
 import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
-import com.biopatternsg.domain.model.ShortPatternContext;
-import com.biopatternsg.domain.model.TraversalContext;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
 import com.biopatternsg.domain.util.LogSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -44,15 +43,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Default implementation of {@link DynamicInferenceService}.
@@ -62,30 +58,28 @@ import java.util.concurrent.atomic.AtomicLong;
 public class DynamicInferenceServiceImpl implements DynamicInferenceService {
 
     private static final int DEFAULT_MAX_DEPTH = 5;
-    private static final int DEFAULT_MAX_PATHWAYS = 200_000;
     private static final int DEFAULT_EXECUTION_TIMEOUT_SECONDS = 180;
-    private static final long PROGRESS_LOG_INTERVAL_MS = 2000L;
 
     private final PrologExecutionPort prologExecutionPort;
     private final KnowledgeBaseSummarizerService knowledgeBaseSummarizerService;
+    private final PathwayAssemblyService pathwayAssemblyService;
     private final PathwayGroupingService pathwayGroupingService;
     private final PathwayGraphConsolidationService pathwayGraphConsolidationService;
-    private final int maxPathwaysLimit;
     private final int executionTimeoutSeconds;
 
     @Inject
     public DynamicInferenceServiceImpl(
             PrologExecutionPort prologExecutionPort,
             KnowledgeBaseSummarizerService knowledgeBaseSummarizerService,
+            PathwayAssemblyService pathwayAssemblyService,
             PathwayGroupingService pathwayGroupingService,
             PathwayGraphConsolidationService pathwayGraphConsolidationService,
-            @ConfigProperty(name = "inference.max-pathways", defaultValue = "200000") int maxPathwaysLimit,
             @ConfigProperty(name = "inference.execution-timeout-seconds", defaultValue = "180") int executionTimeoutSeconds) {
         this.prologExecutionPort = prologExecutionPort;
         this.knowledgeBaseSummarizerService = knowledgeBaseSummarizerService;
+        this.pathwayAssemblyService = pathwayAssemblyService;
         this.pathwayGroupingService = pathwayGroupingService;
         this.pathwayGraphConsolidationService = pathwayGraphConsolidationService;
-        this.maxPathwaysLimit = maxPathwaysLimit > 0 ? maxPathwaysLimit : DEFAULT_MAX_PATHWAYS;
         this.executionTimeoutSeconds = executionTimeoutSeconds > 0 ? executionTimeoutSeconds : DEFAULT_EXECUTION_TIMEOUT_SECONDS;
     }
 
@@ -96,9 +90,9 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         this(
                 prologExecutionPort,
                 new KnowledgeBaseSummarizerServiceImpl(),
+                new PathwayAssemblyServiceImpl(maxPathwaysLimit, executionTimeoutSeconds),
                 new PathwayGroupingServiceImpl(),
                 new PathwayGraphConsolidationServiceImpl(),
-                maxPathwaysLimit,
                 executionTimeoutSeconds
         );
     }
@@ -113,7 +107,8 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
         try {
             PreparedInferenceData prepared = prepareInferenceData(input);
             PrologExtractedEvents extracted = extractPrologEvents(input, prepared);
-            Set<String> uniquePathways = assembleUniquePathways(pipelineId, extracted, timing);
+            Set<String> uniquePathways = pathwayAssemblyService.assembleUniquePathways(
+                    new PathwayAssemblyRequest(pipelineId, extracted, timing.maxDepth(), timing.startTimeMs(), timing.deadlineMs()));
             return buildExecutionResult(input, prepared, new AssembledPathways(pipelineId, uniquePathways, timing));
         } catch (Throwable t) {
             throw handleExecutionError(pipelineId, timing.startTimeMs(), t);
@@ -326,342 +321,7 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     }
 
     // -------------------------------------------------------------------------
-    // Phase 3: Pathway Assembly (Indexing, Short Patterns & Multi-Step DFS)
-    // -------------------------------------------------------------------------
-
-    private Set<String> assembleUniquePathways(
-            String pipelineId,
-            PrologExtractedEvents extracted,
-            ExecutionTiming timing) {
-        IndexedExtractedEvents indexed = indexExtractedEvents(extracted);
-        logExtractedEventsSummary(pipelineId, extracted, indexed);
-
-        Set<String> uniquePathways = new LinkedHashSet<>();
-        AtomicBoolean limitReached = new AtomicBoolean(false);
-
-        runShortPatternAssembly(pipelineId, indexed, new AssemblyAccumulators(uniquePathways, limitReached));
-
-        TraversalContext ctx = new TraversalContext(
-                pipelineId, timing.maxDepth(), timing.startTimeMs(), timing.deadlineMs(),
-                indexed.closingObjects(), indexed.intermediateEventsBySource(), indexed.endEventSources(),
-                indexed.startEventsByDestination(), indexed.endEventsBySource(), indexed.closingObjectSet(),
-                uniquePathways, limitReached, new AtomicLong(0L));
-
-        runMultiStepDfs(ctx, indexed.linkObjects());
-        return uniquePathways;
-    }
-
-    private IndexedExtractedEvents indexExtractedEvents(PrologExtractedEvents extracted) {
-        Map<String, List<String>> startEventsByDestination = new LinkedHashMap<>();
-        List<String> linkObjects = new ArrayList<>();
-        indexStartEvents(extracted.startEvents(), startEventsByDestination, linkObjects);
-
-        Map<String, List<String>> endEventsBySource = new LinkedHashMap<>();
-        List<String> closingObjects = new ArrayList<>();
-        Set<String> closingObjectSet = new LinkedHashSet<>();
-        Set<String> endEventSources = new LinkedHashSet<>();
-        indexEndEvents(extracted.endEvents(), endEventsBySource,
-                new EndIndexTargets(closingObjects, closingObjectSet, endEventSources));
-
-        Map<String, List<String>> intermediateEventsBySource = indexIntermediateEvents(extracted.intermediateEvents());
-        Map<String, List<String>> specialEventsByPair = indexSpecialEvents(extracted.specialEvents());
-        Map<String, List<String>> specialEndEventsByPair = indexSpecialEvents(extracted.specialEndEvents());
-
-        return new IndexedExtractedEvents(
-                startEventsByDestination, linkObjects, endEventsBySource, closingObjects,
-                closingObjectSet, endEventSources, intermediateEventsBySource,
-                specialEventsByPair, specialEndEventsByPair
-        );
-    }
-
-    private static void indexStartEvents(
-            List<String> startEvents,
-            Map<String, List<String>> startEventsByDestination,
-            List<String> linkObjects) {
-        Set<String> seenLinkObjects = new HashSet<>();
-        for (String event : startEvents) {
-            String destination = eventDest(event);
-            startEventsByDestination.computeIfAbsent(destination, k -> new ArrayList<>()).add(event);
-            if (seenLinkObjects.add(destination)) {
-                linkObjects.add(destination);
-            }
-        }
-    }
-
-    private static void indexEndEvents(
-            List<String> endEvents,
-            Map<String, List<String>> endEventsBySource,
-            EndIndexTargets targets) {
-        for (String event : endEvents) {
-            String source = eventSource(event);
-            String destination = eventDest(event);
-            endEventsBySource.computeIfAbsent(source, k -> new ArrayList<>()).add(event);
-            targets.endEventSources().add(source);
-            if (targets.closingObjectSet().add(destination)) {
-                targets.closingObjects().add(destination);
-            }
-        }
-    }
-
-    private static Map<String, List<String>> indexIntermediateEvents(List<String> intermediateEvents) {
-        Map<String, List<String>> map = new LinkedHashMap<>();
-        for (String event : intermediateEvents) {
-            map.computeIfAbsent(eventSource(event), k -> new ArrayList<>()).add(event);
-        }
-        return map;
-    }
-
-    private static Map<String, List<String>> indexSpecialEvents(List<String> events) {
-        Map<String, List<String>> map = new LinkedHashMap<>();
-        for (String event : events) {
-            String pairKey = eventSource(event) + "->" + eventDest(event);
-            map.computeIfAbsent(pairKey, k -> new ArrayList<>()).add(eventRelation(event));
-        }
-        return map;
-    }
-
-    private void logExtractedEventsSummary(
-            String pipelineId,
-            PrologExtractedEvents extracted,
-            IndexedExtractedEvents indexed) {
-        log.info("[STEP 4/7 - EVENTS EXTRACTED] [pipelineId={}] startEvents={}, endEvents={}, intermediateEvents={}, specialEvents={}, specialEndEvents={} | linkObjects={}, endEventSources={}, closingTargets={}",
-                LogSanitizer.sanitize(pipelineId), extracted.startEvents().size(), extracted.endEvents().size(),
-                extracted.intermediateEvents().size(), extracted.specialEvents().size(), extracted.specialEndEvents().size(),
-                indexed.linkObjects().size(), indexed.endEventSources().size(), indexed.closingObjects().size());
-    }
-
-    private void runShortPatternAssembly(
-            String pipelineId,
-            IndexedExtractedEvents indexed,
-            AssemblyAccumulators acc) {
-        long shortStartMs = System.currentTimeMillis();
-        ShortPatternContext shortCtx = new ShortPatternContext(
-                indexed.linkObjects(), indexed.closingObjects(), indexed.startEventsByDestination(),
-                indexed.specialEventsByPair(), indexed.specialEndEventsByPair(),
-                acc.uniquePathways(), acc.limitReached());
-        collectShortPatterns(shortCtx);
-        log.info("[STEP 5/7 - SHORT PATTERNS] [pipelineId={}] Generated {} unique short pathways (2-3 events) in {} ms",
-                LogSanitizer.sanitize(pipelineId), acc.uniquePathways().size(), System.currentTimeMillis() - shortStartMs);
-    }
-
-    private void collectShortPatterns(ShortPatternContext ctx) {
-        for (String linkObject : ctx.linkObjects()) {
-            if (ctx.limitReached().get()) {
-                return;
-            }
-            List<String> candidateStartEvents = ctx.startEventsByDestination()
-                    .getOrDefault(linkObject, Collections.emptyList());
-            if (candidateStartEvents.isEmpty()) {
-                continue;
-            }
-            collectShortPatternsForLink(ctx, linkObject, candidateStartEvents);
-        }
-    }
-
-    private void collectShortPatternsForLink(
-            ShortPatternContext ctx,
-            String linkObject,
-            List<String> candidateStartEvents) {
-        for (String closingObject : ctx.closingObjects()) {
-            if (ctx.limitReached().get()) {
-                return;
-            }
-            List<String> specialRelations = ctx.specialEventsByPair()
-                    .getOrDefault(linkObject + "->" + closingObject, Collections.emptyList());
-            for (String relation : specialRelations) {
-                collectShortPatternsForSpecialEvent(
-                        ctx, candidateStartEvents, new SpecialLinkEvent(linkObject, relation, closingObject));
-                if (ctx.limitReached().get()) {
-                    return;
-                }
-            }
-        }
-    }
-
-    private void collectShortPatternsForSpecialEvent(
-            ShortPatternContext ctx,
-            List<String> candidateStartEvents,
-            SpecialLinkEvent special) {
-        String closingSegment = special.linkObject() + "," + special.relation() + "," + special.closingObject();
-        boolean twoEventValid = isTwoEventRelationValid(special.relation());
-
-        for (String startEvent : candidateStartEvents) {
-            String startSource = eventSource(startEvent);
-            if (twoEventValid && !special.closingObject().equals(startSource)) {
-                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), startEvent + ";" + closingSegment)) {
-                    return;
-                }
-            }
-            if (collectThreeEventShortPatterns(
-                    ctx, startEvent + ";" + closingSegment, new ThreeEventTarget(startSource, special.closingObject()))) {
-                return;
-            }
-        }
-    }
-
-    private boolean collectThreeEventShortPatterns(
-            ShortPatternContext ctx,
-            String baseTwoEventPattern,
-            ThreeEventTarget target) {
-        List<String> specialEndRelations = ctx.specialEndEventsByPair()
-                .getOrDefault(target.startSource() + "->" + target.closingObject(), Collections.emptyList());
-        for (String specialEndRelation : specialEndRelations) {
-            if (isRegulatoryRelation(specialEndRelation)) {
-                String pattern = baseTwoEventPattern + ";" + target.startSource()
-                        + "," + specialEndRelation + "," + target.closingObject();
-                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), pattern)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void runMultiStepDfs(TraversalContext ctx, List<String> linkObjects) {
-        long lastLogTimeMs = System.currentTimeMillis();
-        log.info("[STEP 6/7 - DFS MULTI-STEP] [pipelineId={}] Starting multi-step DFS across {} link objects (effectiveMaxDepth={}, maxPathwaysLimit={}, timeout={}s)",
-                LogSanitizer.sanitize(ctx.pipelineId()), linkObjects.size(), ctx.maxAllowedDepth(), maxPathwaysLimit, executionTimeoutSeconds);
-
-        for (int idx = 0; idx < linkObjects.size(); idx++) {
-            if (ctx.limitReached().get() || System.currentTimeMillis() > ctx.deadlineMs()) {
-                ctx.limitReached().set(true);
-                break;
-            }
-            exploreIntermediatePathsDfs(ctx, new HashSet<>(), new DfsNodeState(linkObjects.get(idx), "", 0));
-            lastLogTimeMs = logDfsProgressIfNeeded(ctx, new DfsProgressSnapshot(idx, linkObjects.size(), lastLogTimeMs));
-        }
-
-        if (ctx.limitReached().get()) {
-            log.warn("[STEP 6/7 - DFS LIMIT REACHED] [pipelineId={}] Search stopped safely at {} unique pathways (maxLimit={}, timeout={}s, elapsed={} ms)",
-                    LogSanitizer.sanitize(ctx.pipelineId()), ctx.uniquePathways().size(), maxPathwaysLimit,
-                    executionTimeoutSeconds, System.currentTimeMillis() - ctx.startTimeMs());
-        }
-    }
-
-    private long logDfsProgressIfNeeded(TraversalContext ctx, DfsProgressSnapshot snapshot) {
-        long now = System.currentTimeMillis();
-        if (now - snapshot.lastLogTimeMs() < PROGRESS_LOG_INTERVAL_MS && snapshot.index() < snapshot.total() - 1) {
-            return snapshot.lastLogTimeMs();
-        }
-        int pct = snapshot.total() == 0 ? 100 : (int) ((snapshot.index() + 1) * 100L / snapshot.total());
-        log.info("[STEP 6/7 - DFS PROGRESS] [pipelineId={}] Link object {}/{} ({}%) | uniquePathways={} | dfsNodesVisited={} | elapsed={} ms",
-                LogSanitizer.sanitize(ctx.pipelineId()), snapshot.index() + 1, snapshot.total(), pct,
-                ctx.uniquePathways().size(), ctx.dfsVisitedNodes().get(), now - ctx.startTimeMs());
-        return now;
-    }
-
-    private void exploreIntermediatePathsDfs(
-            TraversalContext ctx,
-            Set<String> visitedInPath,
-            DfsNodeState state) {
-        if (isDfsBudgetExhausted(ctx)) {
-            return;
-        }
-
-        visitedInPath.add(state.currentNode());
-        for (String intermediateEvent : ctx.intermediateEventsBySource().getOrDefault(state.currentNode(), Collections.emptyList())) {
-            if (ctx.limitReached().get()) {
-                break;
-            }
-            String destination = eventDest(intermediateEvent);
-            if (visitedInPath.contains(destination)
-                    || !hasRemainingClosingObject(ctx.closingObjects(), visitedInPath, destination)) {
-                continue;
-            }
-            String nextPattern = state.currentPattern() + ";" + intermediateEvent;
-            if (ctx.endEventSources().contains(destination)) {
-                visitedInPath.add(destination);
-                chainCompletedPathway(ctx, visitedInPath, nextPattern);
-                visitedInPath.remove(destination);
-                if (ctx.limitReached().get()) {
-                    break;
-                }
-            }
-            if (state.currentDepth() < ctx.maxAllowedDepth()) {
-                exploreIntermediatePathsDfs(
-                        ctx, visitedInPath, new DfsNodeState(destination, nextPattern, state.currentDepth() + 1));
-            }
-        }
-        visitedInPath.remove(state.currentNode());
-    }
-
-    private boolean isDfsBudgetExhausted(TraversalContext ctx) {
-        if (ctx.limitReached().get()) {
-            return true;
-        }
-        long visitedCount = ctx.dfsVisitedNodes().incrementAndGet();
-        if ((visitedCount & 0x3FFL) == 0L && System.currentTimeMillis() > ctx.deadlineMs()) {
-            ctx.limitReached().set(true);
-            return true;
-        }
-        if (ctx.uniquePathways().size() >= maxPathwaysLimit) {
-            ctx.limitReached().set(true);
-            return true;
-        }
-        return false;
-    }
-
-    private void chainCompletedPathway(
-            TraversalContext ctx,
-            Set<String> visitedInPath,
-            String intermediatePattern) {
-        String firstIntermediateSource = extractFirstSource(intermediatePattern);
-        String lastIntermediateDest = extractLastDest(intermediatePattern);
-
-        List<String> candidateStartEvents = ctx.startEventsByDestination()
-                .getOrDefault(firstIntermediateSource, Collections.emptyList());
-        List<String> candidateEndEvents = ctx.endEventsBySource()
-                .getOrDefault(lastIntermediateDest, Collections.emptyList());
-        if (candidateStartEvents.isEmpty() || candidateEndEvents.isEmpty()) {
-            return;
-        }
-
-        Set<String> patternsWithStart = prependValidStartEvents(
-                candidateStartEvents, visitedInPath, intermediatePattern);
-        appendValidEndEvents(ctx, patternsWithStart, candidateEndEvents);
-    }
-
-    private static Set<String> prependValidStartEvents(
-            List<String> candidateStartEvents,
-            Set<String> visitedInPath,
-            String intermediatePattern) {
-        Set<String> patternsWithStart = new LinkedHashSet<>();
-        for (String startEvent : candidateStartEvents) {
-            if (!visitedInPath.contains(eventSource(startEvent))) {
-                patternsWithStart.add(startEvent + intermediatePattern);
-            }
-        }
-        return patternsWithStart;
-    }
-
-    private void appendValidEndEvents(
-            TraversalContext ctx,
-            Set<String> patternsWithStart,
-            List<String> candidateEndEvents) {
-        for (String pattern : patternsWithStart) {
-            for (String endEvent : candidateEndEvents) {
-                String fullPattern = pattern + ";" + endEvent;
-                List<String> objects = extractPathwayObjects(fullPattern);
-                if (ctx.closingObjectSet().contains(objects.get(objects.size() - 1))) {
-                    if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), fullPattern)) {
-                        return;
-                    }
-                }
-            }
-        }
-    }
-
-    private boolean addPathwayOrStop(Set<String> uniquePathways, AtomicBoolean limitReached, String pathway) {
-        uniquePathways.add(pathway);
-        if (uniquePathways.size() >= maxPathwaysLimit) {
-            limitReached.set(true);
-            return true;
-        }
-        return false;
-    }
-
-    // -------------------------------------------------------------------------
-    // Phase 4: Domain Enrichment, Grouping & Consolidated Graph Construction
+    // Phase 3: Domain Enrichment, Grouping & Consolidated Graph Construction
     // -------------------------------------------------------------------------
 
     private DynamicExecutionResult buildExecutionResult(
@@ -779,51 +439,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     // Pure Helper Functions
     // -------------------------------------------------------------------------
 
-    private static boolean hasRemainingClosingObject(
-            List<String> closingObjects,
-            Set<String> visitedInPath,
-            String currentDestination) {
-        if (closingObjects.isEmpty()) return false;
-        if (closingObjects.size() > visitedInPath.size() + 1) return true;
-        for (String closingObject : closingObjects) {
-            if (!closingObject.equals(currentDestination) && !visitedInPath.contains(closingObject)) return true;
-        }
-        return false;
-    }
-
-    private static boolean isTwoEventRelationValid(String relation) {
-        return "interact".equals(relation) || "bind".equals(relation) || isRegulatoryRelation(relation);
-    }
-
-    private static boolean isRegulatoryRelation(String relation) {
-        String classified = classifyEvent(relation);
-        return "regulate".equals(classified) || "inhibit".equals(classified);
-    }
-
-    private static String extractFirstSource(String pattern) {
-        int firstSemi = pattern.indexOf(';', 1);
-        String firstEvent = firstSemi > 0 ? pattern.substring(1, firstSemi) : pattern.substring(1);
-        return eventSource(firstEvent);
-    }
-
-    private static String extractLastDest(String pattern) {
-        int lastSemi = pattern.lastIndexOf(';');
-        String lastEvent = lastSemi >= 0 ? pattern.substring(lastSemi + 1) : pattern;
-        return eventDest(lastEvent);
-    }
-
-    private static List<String> extractPathwayObjects(String pattern) {
-        List<String> objects = new ArrayList<>();
-        for (String event : pattern.split(";")) {
-            if (event.isBlank()) continue;
-            String first = eventSource(event);
-            String second = eventDest(event);
-            if (!objects.contains(first)) objects.add(first);
-            if (!objects.contains(second)) objects.add(second);
-        }
-        return objects;
-    }
-
     private static String eventSource(String ev) {
         int idx = ev.indexOf("',");
         return idx >= 0 ? ev.substring(0, idx + 1) : ev.split(",")[0];
@@ -864,12 +479,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     private static String escapePrologAtom(String value) {
         if (value == null) return "";
         return normalizeObjectName(value).replace("\\", "\\\\").replace("'", "\\'");
-    }
-
-    private static String classifyEvent(String rel) {
-        if ("cause".equals(rel) || "positive_correlation".equals(rel)) return "positive_correlation";
-        if ("inhibition".equals(rel) || "negative_correlation".equals(rel)) return "negative_correlation";
-        return rel;
     }
 
     private static void mergePubmedIds(Map<String, List<String>> map, String key, List<String> newIds) {
@@ -916,33 +525,6 @@ public class DynamicInferenceServiceImpl implements DynamicInferenceService {
     }
 
     private record ObjectIndexTargets(Set<String> allObjectNames, Map<String, String> primaryRoleMap) {
-    }
-
-    private record IndexedExtractedEvents(
-            Map<String, List<String>> startEventsByDestination,
-            List<String> linkObjects,
-            Map<String, List<String>> endEventsBySource,
-            List<String> closingObjects,
-            Set<String> closingObjectSet,
-            Set<String> endEventSources,
-            Map<String, List<String>> intermediateEventsBySource,
-            Map<String, List<String>> specialEventsByPair,
-            Map<String, List<String>> specialEndEventsByPair) {
-    }
-
-    private record EndIndexTargets(List<String> closingObjects, Set<String> closingObjectSet, Set<String> endEventSources) {
-    }
-
-    private record AssemblyAccumulators(Set<String> uniquePathways, AtomicBoolean limitReached) {
-    }
-
-    private record SpecialLinkEvent(String linkObject, String relation, String closingObject) {
-    }
-
-    private record ThreeEventTarget(String startSource, String closingObject) {
-    }
-
-    private record DfsProgressSnapshot(int index, int total, long lastLogTimeMs) {
     }
 
     private record AssembledPathways(String pipelineId, Set<String> uniquePathways, ExecutionTiming timing) {
