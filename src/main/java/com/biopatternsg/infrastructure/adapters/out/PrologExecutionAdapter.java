@@ -57,6 +57,12 @@ import java.util.concurrent.TimeoutException;
 public class PrologExecutionAdapter implements PrologExecutionPort {
 
     private static final String DYNAMIC_RUNNER_TEMPLATE_PATH = "/prolog/dynamic_runner.pl";
+    private static final String RUNNER_FILE_NAME = "dump_runner.pl";
+    private static final String INICIOS_JSON = "inicios.json";
+    private static final String FINALES_JSON = "finales.json";
+    private static final String INTERMEDIOS_JSON = "intermedios.json";
+    private static final String EVENTO_ESPECIAL_JSON = "evento_especial.json";
+    private static final String FINAL_ESPECIAL_JSON = "final_especial.json";
     private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
             .build();
@@ -78,55 +84,16 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
 
     @Override
     public PrologExtractedEvents executeDynamicProlog(PrologDynamicExecutionRequest request) {
-        DynamicInferenceInput input = request.input();
-        String pipelineId = input.getPipelineId() != null ? input.getPipelineId() : "anon";
-        int effectiveTimeout = request.timeoutSeconds() > 0 ? request.timeoutSeconds() : this.timeoutSeconds;
+        String pipelineId = resolvePipelineId(request.input());
+        int effectiveTimeout = resolveEffectiveTimeout(request);
         boolean acquired = false;
-        Path ramDir = null;
+        Path workspaceDir = null;
 
         try {
-            acquired = prologConcurrencyLimit.tryAcquire(effectiveTimeout, TimeUnit.SECONDS);
-            if (!acquired) {
-                throw new IllegalStateException("Server is busy processing other pathway inferences. Please retry.");
-            }
-
-            ramDir = Files.createTempDirectory("biopatterns_infer_" + pipelineId + "_");
-            Path objFile = ramDir.resolve("pathwaysObjects.pl");
-            Files.writeString(objFile, request.objectsPrologContent());
-
-            Path kbFile = ramDir.resolve("kBase_optimized.pl");
-            Files.writeString(kbFile, request.kbPrologContent());
-
-            Path iniciosFile = ramDir.resolve("inicios.json");
-            Path finalesFile = ramDir.resolve("finales.json");
-            Path intermediosFile = ramDir.resolve("intermedios.json");
-            Path evEspFile = ramDir.resolve("evento_especial.json");
-            Path finEspFile = ramDir.resolve("final_especial.json");
-
-            String closingFilter = request.hasClosingFilter() ? "    closing_obj(B),\n" : "";
-            String runnerContent = buildDynamicRunnerScript(new DynamicRunnerContext(
-                    objFile, kbFile, iniciosFile, finalesFile, intermediosFile, evEspFile, finEspFile,
-                    closingFilter, input));
-
-            Path runnerFile = ramDir.resolve("dump_runner.pl");
-            Files.writeString(runnerFile, runnerContent);
-
-            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] Launching swipl process...",
-                    LogSanitizer.sanitize(pipelineId));
-            long prologStart = System.currentTimeMillis();
-            runProcess(effectiveTimeout, "swipl", "-q", "-s", normalizePath(runnerFile.toString()));
-            long prologElapsed = System.currentTimeMillis() - prologStart;
-            log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] swipl completed in {} ms",
-                    LogSanitizer.sanitize(pipelineId), prologElapsed);
-
-            return new PrologExtractedEvents(
-                    loadEventsJson(ramDir, "inicios.json"),
-                    loadEventsJson(ramDir, "finales.json"),
-                    loadEventsJson(ramDir, "intermedios.json"),
-                    loadEventsJson(ramDir, "evento_especial.json"),
-                    loadEventsJson(ramDir, "final_especial.json"),
-                    prologElapsed
-            );
+            acquired = acquireConcurrencySlot(effectiveTimeout);
+            workspaceDir = prepareWorkspace(pipelineId, request);
+            long prologElapsed = executeSwiProlog(pipelineId, workspaceDir.resolve(RUNNER_FILE_NAME), effectiveTimeout);
+            return loadExtractedEvents(workspaceDir, prologElapsed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Dynamic inference interrupted", e);
@@ -135,11 +102,55 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
         } catch (Exception e) {
             throw new RuntimeException("Dynamic inference error: " + e.getMessage(), e);
         } finally {
-            if (acquired) {
-                prologConcurrencyLimit.release();
-            }
-            deleteDirectoryRecursively(ramDir);
+            releaseConcurrencySlot(acquired);
+            deleteDirectoryRecursively(workspaceDir);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Concurrency & Workspace Preparation
+    // -------------------------------------------------------------------------
+
+    private boolean acquireConcurrencySlot(int effectiveTimeout) throws InterruptedException {
+        boolean acquired = prologConcurrencyLimit.tryAcquire(effectiveTimeout, TimeUnit.SECONDS);
+        if (!acquired) {
+            throw new IllegalStateException("Server is busy processing other pathway inferences. Please retry.");
+        }
+        return true;
+    }
+
+    private void releaseConcurrencySlot(boolean acquired) {
+        if (acquired) {
+            prologConcurrencyLimit.release();
+        }
+    }
+
+    private Path prepareWorkspace(String pipelineId, PrologDynamicExecutionRequest request) throws IOException {
+        Path ramDir = Files.createTempDirectory("biopatterns_infer_" + pipelineId + "_");
+        Path objFile = writeFile(ramDir, "pathwaysObjects.pl", request.objectsPrologContent());
+        Path kbFile = writeFile(ramDir, "kBase_optimized.pl", request.kbPrologContent());
+
+        DynamicRunnerContext runnerCtx = new DynamicRunnerContext(
+                objFile,
+                kbFile,
+                ramDir.resolve(INICIOS_JSON),
+                ramDir.resolve(FINALES_JSON),
+                ramDir.resolve(INTERMEDIOS_JSON),
+                ramDir.resolve(EVENTO_ESPECIAL_JSON),
+                ramDir.resolve(FINAL_ESPECIAL_JSON),
+                request.hasClosingFilter() ? "    closing_obj(B),\n" : "",
+                request.input()
+        );
+
+        String runnerContent = buildDynamicRunnerScript(runnerCtx);
+        writeFile(ramDir, RUNNER_FILE_NAME, runnerContent);
+        return ramDir;
+    }
+
+    private static Path writeFile(Path directory, String fileName, String content) throws IOException {
+        Path file = directory.resolve(fileName);
+        Files.writeString(file, content);
+        return file;
     }
 
     private String buildDynamicRunnerScript(DynamicRunnerContext ctx) throws IOException {
@@ -172,88 +183,94 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
         }
     }
 
-    public static String buildStartRoleDisjunction(List<String> roles, String variableName, String defaultPredicate) {
-        if (roles == null || roles.isEmpty()) {
-            return defaultPredicate + "(" + variableName + ")";
-        }
-        Set<String> normalized = new LinkedHashSet<>();
-        for (String role : roles) {
-            if (role != null && !role.isBlank()) {
-                String clean = role.trim().toLowerCase().replace("-", "_").replace(" ", "_");
-                if ("tf".equals(clean)) {
-                    clean = "transcription_factor";
-                }
-                if (clean.matches("[a-z][a-z0-9_]*")) {
-                    normalized.add(clean + "(" + variableName + ")");
-                }
-            }
-        }
-        if (normalized.isEmpty()) {
-            return defaultPredicate + "(" + variableName + ")";
-        }
-        if (normalized.size() == 1) {
-            return normalized.iterator().next();
-        }
-        return "(" + String.join(" ; ", normalized) + ")";
+    // -------------------------------------------------------------------------
+    // SWI-Prolog Process Execution
+    // -------------------------------------------------------------------------
+
+    private long executeSwiProlog(String pipelineId, Path runnerFile, int effectiveTimeout) throws Exception {
+        log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] Launching swipl process...",
+                LogSanitizer.sanitize(pipelineId));
+        long prologStart = System.currentTimeMillis();
+        runProcess(effectiveTimeout, "swipl", "-q", "-s", normalizePath(runnerFile.toString()));
+        long prologElapsed = System.currentTimeMillis() - prologStart;
+        log.info("[STEP 3/7 - SWI-PROLOG EXEC] [pipelineId={}] swipl completed in {} ms",
+                LogSanitizer.sanitize(pipelineId), prologElapsed);
+        return prologElapsed;
     }
 
     private void runProcess(int effectiveTimeout, String executable, String... args) throws Exception {
-        boolean isWindows = System.getProperty("os.name", "").toLowerCase().contains("win");
+        List<String> commandList = buildCliCommand(executable, args);
+        log.debug("Executing CLI process: {}", LogSanitizer.sanitize(commandList));
+
+        ProcessBuilder pb = new ProcessBuilder(commandList);
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+
+        List<String> outputLines = readProcessOutput(process);
+        awaitProcessCompletion(process, effectiveTimeout, outputLines);
+    }
+
+    private static List<String> buildCliCommand(String executable, String... args) {
         List<String> commandList = new ArrayList<>();
-        if (isWindows) {
+        if (isWindowsOs()) {
             commandList.add("wsl");
         }
         commandList.add(executable);
         commandList.addAll(Arrays.asList(args));
+        return commandList;
+    }
 
-        log.debug("Executing CLI process: {}", LogSanitizer.sanitize(commandList));
-        ProcessBuilder pb = new ProcessBuilder(commandList);
-        pb.redirectErrorStream(true);
-        Process p = pb.start();
-
+    private List<String> readProcessOutput(Process process) throws IOException {
         List<String> outputLines = new ArrayList<>();
-        try (var reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+        try (var reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 outputLines.add(line);
                 log.debug("[CLI] {}", LogSanitizer.sanitize(line));
             }
         }
-        boolean completed = p.waitFor(effectiveTimeout, TimeUnit.SECONDS);
+        return outputLines;
+    }
+
+    private void awaitProcessCompletion(Process process, int effectiveTimeout, List<String> outputLines) throws Exception {
+        boolean completed = process.waitFor(effectiveTimeout, TimeUnit.SECONDS);
         if (!completed) {
-            p.destroyForcibly();
+            process.destroyForcibly();
             throw new TimeoutException("CLI process timed out after " + effectiveTimeout + "s");
         }
-        if (p.exitValue() != 0) {
+        if (process.exitValue() != 0) {
             String err = String.join("\n", outputLines);
-            log.error("CLI process failed with exit code {}: {}", p.exitValue(), LogSanitizer.sanitize(err));
-            throw new IllegalStateException("CLI error (exit code " + p.exitValue() + "): " + err);
+            log.error("CLI process failed with exit code {}: {}", process.exitValue(), LogSanitizer.sanitize(err));
+            throw new IllegalStateException("CLI error (exit code " + process.exitValue() + "): " + err);
         }
     }
 
+    // -------------------------------------------------------------------------
+    // JSON Parsing & Cleanup
+    // -------------------------------------------------------------------------
+
+    private PrologExtractedEvents loadExtractedEvents(Path workspaceDir, long prologElapsed) throws IOException {
+        return new PrologExtractedEvents(
+                loadEventsJson(workspaceDir, INICIOS_JSON),
+                loadEventsJson(workspaceDir, FINALES_JSON),
+                loadEventsJson(workspaceDir, INTERMEDIOS_JSON),
+                loadEventsJson(workspaceDir, EVENTO_ESPECIAL_JSON),
+                loadEventsJson(workspaceDir, FINAL_ESPECIAL_JSON),
+                prologElapsed
+        );
+    }
+
     private List<String> loadEventsJson(Path folder, String name) throws IOException {
-        Path p = folder.resolve(name);
-        if (!Files.exists(p)) {
+        Path file = folder.resolve(name);
+        if (!Files.exists(file)) {
             return Collections.emptyList();
         }
-        String[][] list = JSON_MAPPER.readValue(Files.readString(p), String[][].class);
+        String[][] list = JSON_MAPPER.readValue(Files.readString(file), String[][].class);
         List<String> result = new ArrayList<>(list.length);
         for (String[] trip : list) {
             result.add(String.format("'%s',%s,'%s'", trip[0], trip[1], trip[2]));
         }
         return result;
-    }
-
-    private static String normalizePath(String pathStr) {
-        if (pathStr == null) return "";
-        String formatted = Paths.get(pathStr).toAbsolutePath().toString().replace("\\", "/");
-        boolean isWindows = System.getProperty("os.name", "").toLowerCase().contains("win");
-        if (isWindows && formatted.matches("^[A-Za-z]:/.*")) {
-            formatted = formatted.toLowerCase().startsWith("z:/")
-                    ? formatted.substring(2)
-                    : "/mnt/" + Character.toLowerCase(formatted.charAt(0)) + formatted.substring(2);
-        }
-        return formatted;
     }
 
     private void deleteDirectoryRecursively(Path dir) {
@@ -269,5 +286,63 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
             log.warn("Could not cleanly delete directory {}: {}",
                     LogSanitizer.sanitize(dir), LogSanitizer.sanitize(e.getMessage()));
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Pure Helpers
+    // -------------------------------------------------------------------------
+
+    public static String buildStartRoleDisjunction(List<String> roles, String variableName, String defaultPredicate) {
+        if (roles == null || roles.isEmpty()) {
+            return defaultPredicate + "(" + variableName + ")";
+        }
+        Set<String> normalized = normalizeRolePredicates(roles, variableName);
+        if (normalized.isEmpty()) {
+            return defaultPredicate + "(" + variableName + ")";
+        }
+        if (normalized.size() == 1) {
+            return normalized.iterator().next();
+        }
+        return "(" + String.join(" ; ", normalized) + ")";
+    }
+
+    private static Set<String> normalizeRolePredicates(List<String> roles, String variableName) {
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String role : roles) {
+            if (role == null || role.isBlank()) {
+                continue;
+            }
+            String clean = role.trim().toLowerCase().replace("-", "_").replace(" ", "_");
+            if ("tf".equals(clean)) {
+                clean = "transcription_factor";
+            }
+            if (clean.matches("[a-z][a-z0-9_]*")) {
+                normalized.add(clean + "(" + variableName + ")");
+            }
+        }
+        return normalized;
+    }
+
+    private int resolveEffectiveTimeout(PrologDynamicExecutionRequest request) {
+        return request.timeoutSeconds() > 0 ? request.timeoutSeconds() : this.timeoutSeconds;
+    }
+
+    private static String resolvePipelineId(DynamicInferenceInput input) {
+        return input.getPipelineId() != null ? input.getPipelineId() : "anon";
+    }
+
+    private static boolean isWindowsOs() {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
+
+    private static String normalizePath(String pathStr) {
+        if (pathStr == null) return "";
+        String formatted = Paths.get(pathStr).toAbsolutePath().toString().replace("\\", "/");
+        if (isWindowsOs() && formatted.matches("^[A-Za-z]:/.*")) {
+            formatted = formatted.toLowerCase().startsWith("z:/")
+                    ? formatted.substring(2)
+                    : "/mnt/" + Character.toLowerCase(formatted.charAt(0)) + formatted.substring(2);
+        }
+        return formatted;
     }
 }
