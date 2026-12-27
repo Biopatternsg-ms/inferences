@@ -124,12 +124,9 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 |---|---|---|---|
 | `CreateInferenceUseCase` | `CreateInference` | `POST /inferences` | [CreateInferenceUseCase.md](use_cases/CreateInferenceUseCase.md) |
 | `GetInferenceByPipelineIdUseCase` | `GetInferenceByPipelineId` | `GET /inferences/pipeline/{pipelineId}` | [GetInferenceByPipelineIdUseCase.md](use_cases/GetInferenceByPipelineIdUseCase.md) |
-| `GetInferenceByIdUseCase` | `GetInferenceById` | `GET /inferences/{id}` | [GetInferenceByIdUseCase.md](use_cases/GetInferenceByIdUseCase.md) |
-| `GetAllInferencesUseCase` | `GetAllInferences` | `GET /inferences` | [GetAllInferencesUseCase.md](use_cases/GetAllInferencesUseCase.md) |
 | `SaveClosingObjectsUseCase` | `SaveClosingObjects` | `POST /inferences/closing-objects/{pipelineId}` (asíncrono `202`) | [SaveClosingObjectsUseCase.md](use_cases/SaveClosingObjectsUseCase.md) |
 | `GetClosingObjectsUseCase` | `GetClosingObjects` | `GET /inferences/closing-objects/{pipelineId}` | [GetClosingObjectsUseCase.md](use_cases/GetClosingObjectsUseCase.md) |
 | `RunPipelineInferenceUseCase` | `RunPipelineInference` | `POST /inferences/pathways/run` | [RunPipelineInferenceUseCase.md](use_cases/RunPipelineInferenceUseCase.md) |
-| `GeneratePathwaysFromFilesUseCase` | `GeneratePathwaysFromFiles` | `GET /inferences/pathways/from-files` | [GeneratePathwaysFromFilesUseCase.md](use_cases/GeneratePathwaysFromFilesUseCase.md) |
 | `GetPathwaysUseCase` | `GetPathways` | `GET /inferences/pathways/{pipelineId}` | [GetPathwaysUseCase.md](use_cases/GetPathwaysUseCase.md) |
 | `GetGroupedPathwaysUseCase` | `GetGroupedPathways` | `GET /inferences/pathways/{pipelineId}/grouped` | [GetGroupedPathwaysUseCase.md](use_cases/GetGroupedPathwaysUseCase.md) |
 | `SetGroupedPathwayFavoriteUseCase` | `SetGroupedPathwayFavorite` | `PUT /inferences/pathways/{pipelineId}/grouped/{groupId}/favorite` | [SetGroupedPathwayFavoriteUseCase.md](use_cases/SetGroupedPathwayFavoriteUseCase.md) |

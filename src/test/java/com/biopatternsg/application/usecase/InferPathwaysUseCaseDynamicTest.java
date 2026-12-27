@@ -75,7 +75,7 @@ class InferPathwaysUseCaseDynamicTest {
 
     @BeforeEach
     void setUp() {
-        prologExecutionPort = new PrologExecutionAdapter("output", 4, 30);
+        prologExecutionPort = new PrologExecutionAdapter(4, 30);
         dynamicInferenceService = new DynamicInferenceServiceImpl(prologExecutionPort, 200_000, 180);
         useCase = new RunPipelineInferenceUseCase(dynamicInferenceService, pathwayRepository, knowledgeBaseRepository, inferenceRepository);
     }

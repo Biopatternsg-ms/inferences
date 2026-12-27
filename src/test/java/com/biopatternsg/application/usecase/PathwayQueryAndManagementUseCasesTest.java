@@ -137,14 +137,4 @@ class PathwayQueryAndManagementUseCasesTest {
         assertEquals(0L, useCase.deletePathways(" "));
         verifyNoInteractions(knowledgeBaseRepository);
     }
-
-    @Test
-    void generatePathwaysFromFilesShouldDelegateToPort() {
-        GeneratePathwaysFromFilesUseCase useCase = new GeneratePathwaysFromFilesUseCase(prologExecutionPort);
-        when(prologExecutionPort.generatePathwaysFromFiles()).thenReturn(Map.of("status", "SUCCESS"));
-
-        Map<String, Object> result = useCase.generateFromFiles();
-        assertEquals("SUCCESS", result.get("status"));
-        verify(prologExecutionPort).generatePathwaysFromFiles();
-    }
 }

@@ -17,8 +17,6 @@ package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.DynamicInferenceInput;
 import com.biopatternsg.domain.model.DynamicRunnerContext;
-import com.biopatternsg.domain.model.LegacyDfsState;
-import com.biopatternsg.domain.model.LegacySearchContext;
 import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
 import com.biopatternsg.domain.port.out.PrologExecutionPort;
@@ -43,11 +41,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -55,34 +50,30 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Infrastructure adapter managing isolated temporary workspaces, SWI-Prolog CLI subprocess
- * execution, JSON output parsing, and legacy file-based pathway generation.
+ * execution, and JSON output parsing.
  */
 @Slf4j
 @ApplicationScoped
 public class PrologExecutionAdapter implements PrologExecutionPort {
 
     private static final String DYNAMIC_RUNNER_TEMPLATE_PATH = "/prolog/dynamic_runner.pl";
-    private static final String LEGACY_RUNNER_TEMPLATE_PATH = "/prolog/legacy_runner.pl";
     private static final ObjectMapper JSON_MAPPER = JsonMapper.builder()
             .enable(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
             .build();
 
-    private final String outputDirName;
     private final int timeoutSeconds;
     private final Semaphore prologConcurrencyLimit;
 
     @Inject
     public PrologExecutionAdapter(
-            @ConfigProperty(name = "inference.output.dir", defaultValue = "output") String outputDirName,
             @ConfigProperty(name = "inference.prolog.max-concurrent", defaultValue = "4") int maxConcurrent,
             @ConfigProperty(name = "inference.prolog.timeout-seconds", defaultValue = "30") int timeoutSeconds) {
-        this.outputDirName = outputDirName;
         this.timeoutSeconds = timeoutSeconds;
         this.prologConcurrencyLimit = new Semaphore(Math.max(1, maxConcurrent));
     }
 
     public PrologExecutionAdapter() {
-        this("output", 4, 30);
+        this(4, 30);
     }
 
     @Override
@@ -149,101 +140,6 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
             }
             deleteDirectoryRecursively(ramDir);
         }
-    }
-
-    @Override
-    @Deprecated(forRemoval = true)
-    public Map<String, Object> generatePathwaysFromFiles() {
-        log.info("Executing pathway generation from physical files purely with Java and SWI-Prolog");
-        long startTime = System.currentTimeMillis();
-        Path legacyDir = getLegacyDir();
-        Path outputDir = Paths.get(outputDirName).toAbsolutePath();
-
-        try {
-            Files.createDirectories(outputDir);
-            runPrologEventExtraction(legacyDir, outputDir);
-
-            List<String> listaInicio = loadEventsJson(outputDir, "inicios.json");
-            List<String> listaFin = loadEventsJson(outputDir, "finales.json");
-            List<String> intermediosAll = loadEventsJson(outputDir, "intermedios.json");
-            List<String> eventoEspecialAll = loadEventsJson(outputDir, "evento_especial.json");
-            List<String> finalEspecialAll = loadEventsJson(outputDir, "final_especial.json");
-
-            Map<String, List<String>> intermediosMap = new LinkedHashMap<>();
-            for (String ev : intermediosAll) {
-                intermediosMap.computeIfAbsent(ev.split(",")[0], k -> new ArrayList<>()).add(ev);
-            }
-
-            Map<String, List<String>> eventoEspecialMap = indexSpecialEvents(eventoEspecialAll);
-            Map<String, List<String>> finalEspecialMap = indexSpecialEvents(finalEspecialAll);
-
-            List<String> objEnlace = new ArrayList<>();
-            for (String ev : listaInicio) {
-                String dest = ev.split(",")[2];
-                if (!objEnlace.contains(dest)) {
-                    objEnlace.add(dest);
-                }
-            }
-
-            List<String> objCierre = new ArrayList<>();
-            List<String> ftList = new ArrayList<>();
-            for (String ev : listaFin) {
-                String[] parts = ev.split(",");
-                if (!ftList.contains(parts[0])) {
-                    ftList.add(parts[0]);
-                }
-                if (!objCierre.contains(parts[2])) {
-                    objCierre.add(parts[2]);
-                }
-            }
-
-            List<String> generatedPathways = new ArrayList<>();
-            List<List<String>> generatedObjects = new ArrayList<>();
-            LegacySearchContext legacyCtx = new LegacySearchContext(
-                    objEnlace, objCierre, intermediosMap, eventoEspecialMap, finalEspecialMap,
-                    ftList, listaInicio, listaFin, new ArrayList<>(objCierre),
-                    generatedPathways, generatedObjects);
-            collectShortLegacyPathways(legacyCtx);
-
-            for (String enlace : objEnlace) {
-                intermediosDFSLegacy(legacyCtx, new ArrayList<>(), new LegacyDfsState(enlace, "", 0));
-            }
-
-            Set<String> seen = new HashSet<>();
-            List<String> uniquePathways = new ArrayList<>();
-            List<List<String>> uniqueObjects = new ArrayList<>();
-            for (int i = 0; i < generatedPathways.size(); i++) {
-                if (seen.add(generatedPathways.get(i))) {
-                    uniquePathways.add(generatedPathways.get(i));
-                    uniqueObjects.add(generatedObjects.get(i));
-                }
-            }
-
-            long durationMs = System.currentTimeMillis() - startTime;
-            Path outFile = outputDir.resolve("pathways_generated.txt");
-            writeLegacyOutputFile(outFile, uniquePathways, uniqueObjects);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("status", "SUCCESS");
-            result.put("dataset", "COVID-19 Legacy Dataset");
-            result.put("executionTimeMs", durationMs);
-            result.put("generatedPathwaysCount", uniquePathways.size());
-            result.put("inputDirectory", legacyDir.toString().replace('\\', '/'));
-            result.put("outputDirectory", outputDir.toString().replace('\\', '/'));
-            result.put("generatedFilePath", outFile.toString().replace('\\', '/'));
-            result.put("sampleGeneratedPathways", uniquePathways.subList(0, Math.min(5, uniquePathways.size())));
-
-            log.info("Pathway generation from files completed in {} ms with {} unique pathways (saved to {})",
-                    durationMs, uniquePathways.size(), LogSanitizer.sanitize(outFile));
-            return result;
-        } catch (Exception e) {
-            log.error("Failed to generate pathways natively from files", e);
-        }
-
-        Map<String, Object> fallback = new LinkedHashMap<>();
-        fallback.put("status", "ERROR");
-        fallback.put("message", "Pathway generation from files failed");
-        return fallback;
     }
 
     private String buildDynamicRunnerScript(DynamicRunnerContext ctx) throws IOException {
@@ -346,185 +242,6 @@ public class PrologExecutionAdapter implements PrologExecutionPort {
             result.add(String.format("'%s',%s,'%s'", trip[0], trip[1], trip[2]));
         }
         return result;
-    }
-
-    private void runPrologEventExtraction(Path legacyDir, Path outputDir) throws Exception {
-        Path objFile = legacyDir.resolve("pathwaysObjects.pl");
-        Path kbFile = legacyDir.resolve("kBase_optimized.pl");
-
-        String runnerTemplate = loadPrologTemplate(LEGACY_RUNNER_TEMPLATE_PATH);
-
-        String runnerContent = runnerTemplate
-                .replace("{obj_file}", normalizePath(objFile.toString()))
-                .replace("{kb_file}", normalizePath(kbFile.toString()))
-                .replace("{inicios_file}", normalizePath(outputDir.resolve("inicios.json").toString()))
-                .replace("{finales_file}", normalizePath(outputDir.resolve("finales.json").toString()))
-                .replace("{intermedios_file}", normalizePath(outputDir.resolve("intermedios.json").toString()))
-                .replace("{ev_esp_file}", normalizePath(outputDir.resolve("evento_especial.json").toString()))
-                .replace("{fin_esp_file}", normalizePath(outputDir.resolve("final_especial.json").toString()));
-
-        Path runnerFile = outputDir.resolve("dump_runner.pl");
-        Files.writeString(runnerFile, runnerContent);
-        runProcess(timeoutSeconds, "swipl", "-q", "-s", normalizePath(runnerFile.toString()));
-    }
-
-    private static Map<String, List<String>> indexSpecialEvents(List<String> events) {
-        Map<String, List<String>> map = new LinkedHashMap<>();
-        for (String ev : events) {
-            String[] parts = ev.split(",");
-            map.computeIfAbsent(parts[0] + "->" + parts[2], k -> new ArrayList<>()).add(parts[1]);
-        }
-        return map;
-    }
-
-    private void collectShortLegacyPathways(LegacySearchContext ctx) {
-        for (String e : ctx.objEnlace()) {
-            for (String f : ctx.objCierre()) {
-                for (String evento : ctx.eventoEspecialMap().getOrDefault(e + "->" + f, Collections.emptyList())) {
-                    String fin = e + "," + evento + "," + f;
-                    String[] sep = fin.split(",");
-                    String classified = classifyEvent(sep[1]);
-                    if ("interact".equals(sep[1]) || "bind".equals(sep[1]) || "regulate".equals(classified) || "inhibit".equals(classified)) {
-                        for (String i : ctx.listaInicio()) {
-                            String[] sep1 = i.split(",");
-                            if (e.equals(sep1[2]) && !f.equals(sep1[0])) {
-                                String patron = i + ";" + fin;
-                                ctx.generatedPathways().add(patron);
-                                ctx.generatedObjects().add(listObjectsPatron(patron));
-                            }
-                        }
-                    }
-                    for (String inEv : ctx.listaInicio()) {
-                        String[] sep1 = inEv.split(",");
-                        for (String c : ctx.objCierre()) {
-                            for (String fe : ctx.finalEspecialMap().getOrDefault(sep1[0] + "->" + c, Collections.emptyList())) {
-                                String feClassified = classifyEvent(fe);
-                                if (e.equals(sep1[2]) && sep[2].equals(c) && ("regulate".equals(feClassified) || "inhibit".equals(feClassified))) {
-                                    String eFin = sep1[0] + "," + fe + "," + c;
-                                    String patron = inEv + ";" + fin;
-                                    List<String> objs = new ArrayList<>(listObjectsPatron(patron));
-                                    patron += ";" + eFin;
-                                    objs.addAll(listObjectsPatron(eFin));
-                                    ctx.generatedPathways().add(patron);
-                                    ctx.generatedObjects().add(objs);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private void writeLegacyOutputFile(Path outFile, List<String> uniquePathways, List<List<String>> uniqueObjects) throws IOException {
-        StringBuilder sb = new StringBuilder(uniquePathways.size() * 128);
-        for (int i = 0; i < uniquePathways.size(); i++) {
-            sb.append("\n\n").append(uniquePathways.get(i)).append("\n[");
-            List<String> objs = uniqueObjects.get(i);
-            for (int j = 0; j < objs.size(); j++) {
-                if (j > 0) sb.append(", ");
-                sb.append(objs.get(j));
-            }
-            sb.append("]\n");
-        }
-        Files.writeString(outFile, sb.toString());
-    }
-
-    private void intermediosDFSLegacy(
-            LegacySearchContext ctx,
-            List<String> enlista,
-            LegacyDfsState state) {
-        List<String> lista = new ArrayList<>(enlista);
-        lista.add(state.objini());
-
-        for (String even : ctx.intermediosMap().getOrDefault(state.objini(), Collections.emptyList())) {
-            String dest = even.split(",")[2];
-            List<String> cierre = new ArrayList<>();
-            for (String x : ctx.objCierre()) {
-                if (!x.equals(dest)) {
-                    cierre.add(x);
-                }
-            }
-            for (String factorT : ctx.ftList()) {
-                if (dest.equals(factorT) && !lista.contains(dest) && !cierre.isEmpty()) {
-                    List<String> listaAux = new ArrayList<>(lista);
-                    listaAux.add(dest);
-                    encadenarPatronLegacy(ctx, state.patron() + ";" + even, listaAux);
-                }
-            }
-            if (!lista.contains(dest) && !cierre.isEmpty() && state.maxDepth() < 10) {
-                intermediosDFSLegacy(ctx, lista, new LegacyDfsState(dest, state.patron() + ";" + even, state.maxDepth() + 1));
-            }
-        }
-    }
-
-    private void encadenarPatronLegacy(
-            LegacySearchContext ctx,
-            String patron,
-            List<String> enlista) {
-        String[] sep = patron.split(",");
-        String primero = sep[0].replace(";", "");
-        String ultimo = sep[sep.length - 1];
-
-        List<String> patrones = new ArrayList<>();
-        for (String objin : ctx.listaInicio()) {
-            String[] sep1 = objin.split(",");
-            if (primero.equals(sep1[2]) && !enlista.contains(sep1[0])) {
-                String pataux = objin + patron;
-                if (!patrones.contains(pataux)) {
-                    patrones.add(pataux);
-                }
-            }
-        }
-        for (String p : patrones) {
-            for (String fin : ctx.listaFin()) {
-                if (ultimo.equals(fin.split(",")[0])) {
-                    String patronF = p + ";" + fin;
-                    List<String> objs = listObjectsPatron(patronF);
-                    String lastObj = objs.get(objs.size() - 1);
-                    if (ctx.objC().contains(lastObj)) {
-                        ctx.generatedPathways().add(patronF);
-                        ctx.generatedObjects().add(objs);
-                    }
-                }
-            }
-        }
-    }
-
-    private static String classifyEvent(String rel) {
-        if ("cause".equals(rel) || "positive_correlation".equals(rel)) return "positive_correlation";
-        if ("inhibition".equals(rel) || "negative_correlation".equals(rel)) return "negative_correlation";
-        return rel;
-    }
-
-    private static List<String> listObjectsPatron(String patron) {
-        List<String> res = new ArrayList<>();
-        for (String ev : patron.split(";")) {
-            if (ev.isBlank()) continue;
-            String first = eventSource(ev);
-            String second = eventDest(ev);
-            if (!res.contains(first)) res.add(first);
-            if (!res.contains(second)) res.add(second);
-        }
-        return res;
-    }
-
-    private static String eventSource(String ev) {
-        int idx = ev.indexOf("',");
-        return idx >= 0 ? ev.substring(0, idx + 1) : ev.split(",")[0];
-    }
-
-    private static String eventDest(String ev) {
-        int idx = ev.lastIndexOf(",'");
-        return idx >= 0 ? ev.substring(idx + 1) : ev.split(",")[2];
-    }
-
-    private Path getLegacyDir() {
-        Path legacyDir = Paths.get("src/main/resources/legacy").toAbsolutePath();
-        if (!Files.exists(legacyDir)) {
-            legacyDir = Paths.get("target/classes/legacy").toAbsolutePath();
-        }
-        return legacyDir;
     }
 
     private static String normalizePath(String pathStr) {

@@ -18,8 +18,6 @@ package com.biopatternsg.domain.port.out;
 import com.biopatternsg.domain.model.PrologDynamicExecutionRequest;
 import com.biopatternsg.domain.model.PrologExtractedEvents;
 
-import java.util.Map;
-
 /**
  * Outbound port encapsulating SWI-Prolog workspace preparation, subprocess execution,
  * JSON result deserialization, and temporary file cleanup.
@@ -27,10 +25,4 @@ import java.util.Map;
 public interface PrologExecutionPort {
 
     PrologExtractedEvents executeDynamicProlog(PrologDynamicExecutionRequest request);
-
-    /**
-     * @deprecated Legacy file-based pathway generation. Use {@link #executeDynamicProlog(PrologDynamicExecutionRequest)} instead.
-     */
-    @Deprecated(forRemoval = true)
-    Map<String, Object> generatePathwaysFromFiles();
 }

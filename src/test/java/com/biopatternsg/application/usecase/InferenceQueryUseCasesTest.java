@@ -23,7 +23,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,27 +56,5 @@ class InferenceQueryUseCasesTest {
         assertTrue(result.isPresent());
         assertEquals("pipeline-123", result.get().getPipelineId());
         assertEquals(10, result.get().getMaxDepth());
-    }
-
-    @Test
-    void getByIdShouldReturnInferenceWhenFound() {
-        GetInferenceByIdUseCase useCase = new GetInferenceByIdUseCase(inferenceRepository);
-        when(inferenceRepository.findById("60c72b2f9b1d8b2bad000001")).thenReturn(Optional.of(sampleInference));
-
-        Optional<Inference> result = useCase.execute("60c72b2f9b1d8b2bad000001");
-
-        assertTrue(result.isPresent());
-        assertEquals("60c72b2f9b1d8b2bad000001", result.get().getId());
-    }
-
-    @Test
-    void getAllInferencesShouldReturnAllItems() {
-        GetAllInferencesUseCase useCase = new GetAllInferencesUseCase(inferenceRepository);
-        when(inferenceRepository.findAllInferences()).thenReturn(List.of(sampleInference));
-
-        List<Inference> list = useCase.execute();
-
-        assertEquals(1, list.size());
-        assertEquals("pipeline-123", list.get(0).getPipelineId());
     }
 }

@@ -97,18 +97,6 @@ class InferenceControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/inferences/pathways/from-files should return 200 and generate 17,766 pathways")
-    void testPathwaysFromFilesEndpoint() {
-        given()
-                .when().get("/api/inferences/pathways/from-files")
-                .then()
-                .statusCode(200)
-                .body("status", equalTo("SUCCESS"))
-                .body("dataset", equalTo("COVID-19 Legacy Dataset"))
-                .body("generatedPathwaysCount", equalTo(17766));
-    }
-
-    @Test
     @DisplayName("POST /api/inferences/pathways/run without pipelineId should return 400")
     void testRunEndpointValidation() {
         given()
@@ -233,7 +221,7 @@ class InferenceControllerTest {
         when(pathwayRepository.findGraphByPipelineId(pipeId)).thenReturn(Optional.of(graph));
 
         given()
-                .when().get("/api/inferences/pathways/" + pipeId + "/graph")
+                .when().get("/api/inferences/pathway-graphs/" + pipeId)
                 .then()
                 .statusCode(200)
                 .body("pipelineId", equalTo(pipeId))
@@ -243,12 +231,12 @@ class InferenceControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/inferences/pathways/{pipelineId}/graph should return 404 when graph not found")
+    @DisplayName("GET /api/inferences/pathway-graphs/{pipelineId} should return 404 when graph not found")
     void testGetPathwayGraphNotFound() {
         when(pathwayRepository.findGraphByPipelineId("unknown-pipe")).thenReturn(Optional.empty());
 
         given()
-                .when().get("/api/inferences/pathways/unknown-pipe/graph")
+                .when().get("/api/inferences/pathway-graphs/unknown-pipe")
                 .then()
                 .statusCode(404)
                 .body("status", equalTo("NOT_FOUND"));

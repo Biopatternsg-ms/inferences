@@ -25,11 +25,8 @@ import com.biopatternsg.domain.model.PipelineInferenceCommand;
 import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.CreateInference;
 import com.biopatternsg.domain.port.in.DeletePathways;
-import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
-import com.biopatternsg.domain.port.in.GetAllInferences;
 import com.biopatternsg.domain.port.in.GetClosingObjects;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
-import com.biopatternsg.domain.port.in.GetInferenceById;
 import com.biopatternsg.domain.port.in.GetInferenceByPipelineId;
 import com.biopatternsg.domain.port.in.GetPathwayGraph;
 import com.biopatternsg.domain.port.in.GetPathways;
@@ -90,10 +87,7 @@ public class InferenceController {
 
     private final CreateInference createInference;
     private final GetInferenceByPipelineId getInferenceByPipelineId;
-    private final GetInferenceById getInferenceById;
-    private final GetAllInferences getAllInferences;
     private final RunPipelineInference runPipelineInference;
-    private final GeneratePathwaysFromFiles generatePathwaysFromFiles;
     private final GetPathways getPathways;
     private final GetGroupedPathways getGroupedPathways;
     private final SetGroupedPathwayFavorite setGroupedPathwayFavorite;
@@ -113,21 +107,6 @@ public class InferenceController {
                 "service", "inferences",
                 "timestamp", System.currentTimeMillis()
         )).build();
-    }
-
-    @GET
-    @Path("/pathways/from-files")
-    @Deprecated(forRemoval = true)
-    @Operation(
-            summary = "Generate biological pathways from files (Deprecated)",
-            description = "Deprecated legacy diagnostic endpoint. Generates biological pathways from physical Prolog files and writes output/pathways_generated.txt without persisting to MongoDB. Use POST /inferences/pathways/run instead.",
-            deprecated = true
-    )
-    @APIResponse(responseCode = "200", description = "Generation statistics and output file path")
-    public Response generatePathwaysFromFiles() {
-        log.warn("Received request to deprecated endpoint GET /inferences/pathways/from-files");
-        Map<String, Object> result = generatePathwaysFromFiles.generateFromFiles();
-        return Response.ok(result).build();
     }
 
     @POST
@@ -196,23 +175,6 @@ public class InferenceController {
                 .orElse(Response.status(Response.Status.NOT_FOUND)
                         .entity(Map.of("status", "NOT_FOUND", "message", "Pathway graph not found for pipelineId: " + pipelineId))
                         .build());
-    }
-
-    @GET
-    @Path("/pathways/{pipelineId}/graph")
-    @Deprecated(forRemoval = true)
-    @Operation(summary = "Get consolidated pathway graph for pipeline (Deprecated)",
-            description = "Deprecated alias endpoint. Use GET /inferences/pathway-graphs/{pipelineId} instead.",
-            deprecated = true)
-    @APIResponses({
-            @APIResponse(responseCode = "200", description = "Pathway graph found",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PathwayGraphResponseDTO.class))),
-            @APIResponse(responseCode = "404", description = "Pathway graph not found for pipelineId")
-    })
-    public Response getPathwayGraph(@PathParam("pipelineId") String pipelineId) {
-        log.warn("Received request to deprecated endpoint GET /inferences/pathways/{}/graph; prefer GET /inferences/pathway-graphs/{}",
-                LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(pipelineId));
-        return getPathwayGraphByPipelineId(pipelineId);
     }
 
     @GET
@@ -359,47 +321,6 @@ public class InferenceController {
     })
     public Response getByPipelineId(@PathParam("pipelineId") String pipelineId) {
         return getInferenceByPipelineId.execute(pipelineId)
-                .map(InferenceMapper::modelToResponse)
-                .map(dto -> Response.ok(dto).build())
-                .orElse(Response.status(Response.Status.NOT_FOUND).build());
-    }
-
-    @GET
-    @Deprecated(forRemoval = true)
-    @Operation(summary = "List all inferences (Deprecated)",
-            description = "Deprecated unused endpoint. Retrieves all inference records stored in MongoDB.",
-            deprecated = true)
-    @APIResponse(
-            responseCode = "200",
-            description = "List of inferences",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = SchemaType.ARRAY, implementation = InferenceResponseDTO.class))
-    )
-    public Response getAllInferences() {
-        log.warn("Received request to deprecated endpoint GET /inferences");
-        List<InferenceResponseDTO> list = getAllInferences.execute().stream()
-                .map(InferenceMapper::modelToResponse)
-                .toList();
-        return Response.ok(list).build();
-    }
-
-    @GET
-    @Path("/{id}")
-    @Deprecated(forRemoval = true)
-    @Operation(summary = "Get inference by ID (Deprecated)",
-            description = "Deprecated unused endpoint. Use GET /inferences/pipeline/{pipelineId} instead.",
-            deprecated = true)
-    @APIResponses({
-            @APIResponse(
-                    responseCode = "200",
-                    description = "Inference found",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = InferenceResponseDTO.class))
-            ),
-            @APIResponse(responseCode = "404", description = "Inference not found")
-    })
-    public Response getInferenceById(@PathParam("id") String id) {
-        log.warn("Received request to deprecated endpoint GET /inferences/{}; prefer GET /inferences/pipeline/{pipelineId}",
-                LogSanitizer.sanitize(id));
-        return getInferenceById.execute(id)
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());
