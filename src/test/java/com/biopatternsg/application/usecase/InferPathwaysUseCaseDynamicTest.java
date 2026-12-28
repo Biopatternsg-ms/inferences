@@ -15,6 +15,11 @@
  */
 package com.biopatternsg.application.usecase;
 
+import com.biopatternsg.application.services.DynamicInferenceService;
+import com.biopatternsg.application.services.KnowledgeBaseSummarizerService;
+import com.biopatternsg.application.services.PathwayRoleEnricher;
+import com.biopatternsg.application.services.impl.DynamicInferenceServiceImpl;
+import com.biopatternsg.application.services.impl.KnowledgeBaseSummarizerServiceImpl;
 import com.biopatternsg.domain.model.BiologicalPathway;
 import com.biopatternsg.domain.model.DynamicExecutionResult;
 import com.biopatternsg.domain.model.DynamicInferenceInput;
@@ -65,24 +70,26 @@ class InferPathwaysUseCaseDynamicTest {
     @Mock
     private InferenceRepository inferenceRepository;
 
+    private DynamicInferenceService dynamicInferenceService;
     private RunPipelineInferenceUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        prologExecutionPort = new PrologExecutionAdapter("output", 4, 30);
-        useCase = new RunPipelineInferenceUseCase(prologExecutionPort, pathwayRepository, knowledgeBaseRepository, inferenceRepository, 200_000, 180);
+        prologExecutionPort = new PrologExecutionAdapter(4, 30);
+        dynamicInferenceService = new DynamicInferenceServiceImpl(prologExecutionPort, 200_000, 180);
+        useCase = new RunPipelineInferenceUseCase(dynamicInferenceService, pathwayRepository, knowledgeBaseRepository, inferenceRepository);
     }
 
     @Test
     @DisplayName("Should test role resolution hierarchy: enzyme > ligand > receptor > transcription_factor > protein")
     void shouldResolvePrimaryRoleHierarchy() {
-        assertEquals("enzyme", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "enzyme", "ligand")));
-        assertEquals("ligand", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "ligand", "receptor")));
-        assertEquals("receptor", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "receptor")));
-        assertEquals("transcription_factor", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein", "tf")));
-        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of("protein")));
-        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(List.of()));
-        assertEquals("protein", RunPipelineInferenceUseCase.resolvePrimaryRole(null));
+        assertEquals("enzyme", PathwayRoleEnricher.resolvePrimaryRole(List.of("protein", "enzyme", "ligand")));
+        assertEquals("ligand", PathwayRoleEnricher.resolvePrimaryRole(List.of("protein", "ligand", "receptor")));
+        assertEquals("receptor", PathwayRoleEnricher.resolvePrimaryRole(List.of("protein", "receptor")));
+        assertEquals("transcription_factor", PathwayRoleEnricher.resolvePrimaryRole(List.of("protein", "tf")));
+        assertEquals("protein", PathwayRoleEnricher.resolvePrimaryRole(List.of("protein")));
+        assertEquals("protein", PathwayRoleEnricher.resolvePrimaryRole(List.of()));
+        assertEquals("protein", PathwayRoleEnricher.resolvePrimaryRole(null));
     }
 
     @Test
@@ -95,7 +102,8 @@ class InferPathwaysUseCaseDynamicTest {
                 new PathwayEvent("TLR4", "complex", "MYD88")
         );
 
-        List<PathwayEvent> summarized = RunPipelineInferenceUseCase.summarizeKnowledgeBase(rawEvents);
+        KnowledgeBaseSummarizerService summarizerService = new KnowledgeBaseSummarizerServiceImpl();
+        List<PathwayEvent> summarized = summarizerService.summarize(rawEvents);
 
         // TLR4 -> stimulate -> IRF3 and TLR4 -> activate -> IRF3 both map to positive_correlation, so deduplicated to 1
         assertEquals(3, summarized.size());
@@ -135,7 +143,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .maxDepth(5)
                 .build();
 
-        DynamicExecutionResult result = useCase.runDynamicInference(input);
+        DynamicExecutionResult result = dynamicInferenceService.execute(input);
 
         assertNotNull(result);
         assertEquals("pipe-dynamic-test", result.getPipelineId());
@@ -171,9 +179,7 @@ class InferPathwaysUseCaseDynamicTest {
     @Test
     @DisplayName("Should respect maxPathwaysLimit when running with many objects and no closing objects")
     void shouldRespectMaxPathwaysLimitWithoutClosingObjects() {
-        RunPipelineInferenceUseCase cappedUseCase = new RunPipelineInferenceUseCase(
-                prologExecutionPort, pathwayRepository, knowledgeBaseRepository, inferenceRepository,
-                5, 60);
+        DynamicInferenceService cappedService = new DynamicInferenceServiceImpl(prologExecutionPort, 5, 60);
 
         List<KbObject> objects = new ArrayList<>();
         List<PathwayEvent> events = new ArrayList<>();
@@ -201,7 +207,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .maxDepth(5)
                 .build();
 
-        DynamicExecutionResult result = cappedUseCase.runDynamicInference(input);
+        DynamicExecutionResult result = cappedService.execute(input);
 
         assertNotNull(result);
         assertEquals(5, result.getGeneratedPathwaysCount());
@@ -212,11 +218,11 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should throw IllegalArgumentException when pipelineId is blank")
     void shouldThrowWhenPipelineIdIsBlank() {
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(new PipelineInferenceCommand("", "user", List.of(), List.of(), false, 5)));
+                useCase.execute(new PipelineInferenceCommand("", "user", List.of(), List.of(), false, 5)));
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(new PipelineInferenceCommand(null, "user", List.of(), List.of(), false, 5)));
+                useCase.execute(new PipelineInferenceCommand(null, "user", List.of(), List.of(), false, 5)));
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(null));
+                useCase.execute(null));
     }
 
     @Test
@@ -233,7 +239,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .thenReturn(Collections.emptyList());
 
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(new PipelineInferenceCommand("empty-pipe", "user", List.of(), List.of(), false, 5)));
+                useCase.execute(new PipelineInferenceCommand("empty-pipe", "user", List.of(), List.of(), false, 5)));
     }
 
     @Test
@@ -243,7 +249,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.empty());
 
         assertThrows(IllegalArgumentException.class, () ->
-                useCase.runPipelineInference(new PipelineInferenceCommand(pipeId, "user", List.of(), List.of(), false, 5)));
+                useCase.execute(new PipelineInferenceCommand(pipeId, "user", List.of(), List.of(), false, 5)));
     }
 
     @Test
@@ -268,7 +274,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
         when(inferenceRepository.findByPipelineId(pipeId)).thenReturn(Optional.of(inference));
 
-        DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
+        DynamicExecutionResult result = useCase.execute(new PipelineInferenceCommand(
                 pipeId,
                 "investigador_01",
                 List.of("IFNA1", "IRF7", "IRF3"),
@@ -329,12 +335,10 @@ class InferPathwaysUseCaseDynamicTest {
     @DisplayName("Should run pipeline inference loading objects with confirmedRoles and meshRoles fallback from KnowledgeBaseRepository")
     void shouldRunPipelineInferenceLoadingObjectsFromKnowledgeBase() {
         RunPipelineInferenceUseCase useCaseWithInferenceRepo = new RunPipelineInferenceUseCase(
-                prologExecutionPort,
+                dynamicInferenceService,
                 pathwayRepository,
                 knowledgeBaseRepository,
-                inferenceRepository,
-                200_000,
-                180
+                inferenceRepository
         );
 
         String pipeId = "prod-pipe-kb-roles";
@@ -356,7 +360,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
         when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
 
-        DynamicExecutionResult result = useCaseWithInferenceRepo.runPipelineInference(new PipelineInferenceCommand(
+        DynamicExecutionResult result = useCaseWithInferenceRepo.execute(new PipelineInferenceCommand(
                 pipeId,
                 "investigador_01",
                 List.of("IFNA1", "IRF7", "IRF3"),
@@ -390,7 +394,7 @@ class InferPathwaysUseCaseDynamicTest {
         when(knowledgeBaseRepository.findObjectsByPipelineId(pipeId)).thenReturn(kbObjects);
         when(knowledgeBaseRepository.findEventsByPipelineId(pipeId)).thenReturn(events);
 
-        DynamicExecutionResult result = useCase.runPipelineInference(new PipelineInferenceCommand(
+        DynamicExecutionResult result = useCase.execute(new PipelineInferenceCommand(
                 pipeId,
                 "user1",
                 List.of(),
@@ -426,7 +430,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .maxDepth(5)
                 .build();
 
-        DynamicExecutionResult result = useCase.runDynamicInference(input);
+        DynamicExecutionResult result = dynamicInferenceService.execute(input);
 
         assertNotNull(result);
         assertEquals(1, result.getGeneratedPathwaysCount());
@@ -439,16 +443,16 @@ class InferPathwaysUseCaseDynamicTest {
     @Test
     @DisplayName("Should build Prolog role disjunctions for start rules")
     void shouldBuildStartRoleDisjunctionsCorrectly() {
-        assertEquals("ligand(A)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(null, "A", "ligand"));
-        assertEquals("protein(B)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of(), "B", "protein"));
-        assertEquals("ligand(A)", RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("LIGAND"), "A", "ligand"));
+        assertEquals("ligand(A)", PrologExecutionAdapter.buildStartRoleDisjunction(null, "A", "ligand"));
+        assertEquals("protein(B)", PrologExecutionAdapter.buildStartRoleDisjunction(List.of(), "B", "protein"));
+        assertEquals("ligand(A)", PrologExecutionAdapter.buildStartRoleDisjunction(List.of("LIGAND"), "A", "ligand"));
         assertEquals(
                 "(ligand(A) ; protein(A) ; transcription_factor(A))",
-                RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("LIGAND", "PROTEIN", "TRANSCRIPTION_FACTOR"), "A", "ligand")
+                PrologExecutionAdapter.buildStartRoleDisjunction(List.of("LIGAND", "PROTEIN", "TRANSCRIPTION_FACTOR"), "A", "ligand")
         );
         assertEquals(
                 "(receptor(B) ; enzyme(B))",
-                RunPipelineInferenceUseCase.buildStartRoleDisjunction(List.of("Receptor", "Enzyme", "RECEPTOR"), "B", "protein")
+                PrologExecutionAdapter.buildStartRoleDisjunction(List.of("Receptor", "Enzyme", "RECEPTOR"), "B", "protein")
         );
     }
 
@@ -475,7 +479,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .summarizeKb(false)
                 .maxDepth(5)
                 .build();
-        DynamicExecutionResult defaultResult = useCase.runDynamicInference(defaultInput);
+        DynamicExecutionResult defaultResult = dynamicInferenceService.execute(defaultInput);
         assertEquals(0, defaultResult.getGeneratedPathwaysCount());
 
         // With configurable startFirstRoles=["ligand", "transcription_factor"] and startSecondRoles=["receptor"], TF_START -> REC_MID -> ENZ_END is inferred
@@ -489,7 +493,7 @@ class InferPathwaysUseCaseDynamicTest {
                 .startFirstRoles(List.of("LIGAND", "TRANSCRIPTION_FACTOR"))
                 .startSecondRoles(List.of("RECEPTOR"))
                 .build();
-        DynamicExecutionResult customResult = useCase.runDynamicInference(customInput);
+        DynamicExecutionResult customResult = dynamicInferenceService.execute(customInput);
         assertEquals(1, customResult.getGeneratedPathwaysCount());
         assertEquals("TF_START", customResult.getPathways().get(0).getStartObject());
         assertEquals("ENZ_END", customResult.getPathways().get(0).getEndObject());

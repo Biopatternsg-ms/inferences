@@ -25,11 +25,8 @@ import com.biopatternsg.domain.model.PipelineInferenceCommand;
 import com.biopatternsg.domain.model.SaveClosingObjectsCommand;
 import com.biopatternsg.domain.port.in.CreateInference;
 import com.biopatternsg.domain.port.in.DeletePathways;
-import com.biopatternsg.domain.port.in.GeneratePathwaysFromFiles;
-import com.biopatternsg.domain.port.in.GetAllInferences;
 import com.biopatternsg.domain.port.in.GetClosingObjects;
 import com.biopatternsg.domain.port.in.GetGroupedPathways;
-import com.biopatternsg.domain.port.in.GetInferenceById;
 import com.biopatternsg.domain.port.in.GetInferenceByPipelineId;
 import com.biopatternsg.domain.port.in.GetPathwayGraph;
 import com.biopatternsg.domain.port.in.GetPathways;
@@ -90,10 +87,7 @@ public class InferenceController {
 
     private final CreateInference createInference;
     private final GetInferenceByPipelineId getInferenceByPipelineId;
-    private final GetInferenceById getInferenceById;
-    private final GetAllInferences getAllInferences;
     private final RunPipelineInference runPipelineInference;
-    private final GeneratePathwaysFromFiles generatePathwaysFromFiles;
     private final GetPathways getPathways;
     private final GetGroupedPathways getGroupedPathways;
     private final SetGroupedPathwayFavorite setGroupedPathwayFavorite;
@@ -113,16 +107,6 @@ public class InferenceController {
                 "service", "inferences",
                 "timestamp", System.currentTimeMillis()
         )).build();
-    }
-
-    @GET
-    @Path("/pathways/from-files")
-    @Operation(summary = "Generate biological pathways from files", description = "Generates biological pathways from physical Prolog files and writes output/pathways_generated.txt without persisting to MongoDB")
-    @APIResponse(responseCode = "200", description = "Generation statistics and output file path")
-    public Response generatePathwaysFromFiles() {
-        log.info("Received request to generate biological pathways from physical files");
-        Map<String, Object> result = generatePathwaysFromFiles.generateFromFiles();
-        return Response.ok(result).build();
     }
 
     @POST
@@ -149,7 +133,7 @@ public class InferenceController {
         String effectiveUser = resolveEffectiveUser(request, headerUser);
 
         try {
-            DynamicExecutionResult result = runPipelineInference.runPipelineInference(
+            DynamicExecutionResult result = runPipelineInference.execute(
                     new PipelineInferenceCommand(
                             request.getPipelineId(),
                             effectiveUser,
@@ -191,19 +175,6 @@ public class InferenceController {
                 .orElse(Response.status(Response.Status.NOT_FOUND)
                         .entity(Map.of("status", "NOT_FOUND", "message", "Pathway graph not found for pipelineId: " + pipelineId))
                         .build());
-    }
-
-    @GET
-    @Path("/pathways/{pipelineId}/graph")
-    @Operation(summary = "Get consolidated pathway graph for pipeline",
-            description = "Returns the consolidated biological pathway graph (nodes and edges with pathway frequencies) for the specified pipelineId")
-    @APIResponses({
-            @APIResponse(responseCode = "200", description = "Pathway graph found",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = PathwayGraphResponseDTO.class))),
-            @APIResponse(responseCode = "404", description = "Pathway graph not found for pipelineId")
-    })
-    public Response getPathwayGraph(@PathParam("pipelineId") String pipelineId) {
-        return getPathwayGraphByPipelineId(pipelineId);
     }
 
     @GET
@@ -350,38 +321,6 @@ public class InferenceController {
     })
     public Response getByPipelineId(@PathParam("pipelineId") String pipelineId) {
         return getInferenceByPipelineId.execute(pipelineId)
-                .map(InferenceMapper::modelToResponse)
-                .map(dto -> Response.ok(dto).build())
-                .orElse(Response.status(Response.Status.NOT_FOUND).build());
-    }
-
-    @GET
-    @Operation(summary = "List all inferences", description = "Retrieves all inference records stored in MongoDB")
-    @APIResponse(
-            responseCode = "200",
-            description = "List of inferences",
-            content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = SchemaType.ARRAY, implementation = InferenceResponseDTO.class))
-    )
-    public Response getAllInferences() {
-        List<InferenceResponseDTO> list = getAllInferences.execute().stream()
-                .map(InferenceMapper::modelToResponse)
-                .toList();
-        return Response.ok(list).build();
-    }
-
-    @GET
-    @Path("/{id}")
-    @Operation(summary = "Get inference by ID", description = "Retrieves a specific inference record by its MongoDB ID")
-    @APIResponses({
-            @APIResponse(
-                    responseCode = "200",
-                    description = "Inference found",
-                    content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(implementation = InferenceResponseDTO.class))
-            ),
-            @APIResponse(responseCode = "404", description = "Inference not found")
-    })
-    public Response getInferenceById(@PathParam("id") String id) {
-        return getInferenceById.execute(id)
                 .map(InferenceMapper::modelToResponse)
                 .map(dto -> Response.ok(dto).build())
                 .orElse(Response.status(Response.Status.NOT_FOUND).build());

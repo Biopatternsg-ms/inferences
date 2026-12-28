@@ -15,9 +15,11 @@
  */
 package com.biopatternsg.domain.model;
 
-public record LegacyDfsState(
-        String objini,
-        String patron,
-        int maxDepth
+public record PathwayAssemblyRequest(
+        String pipelineId,
+        PrologExtractedEvents extractedEvents,
+        int maxDepth,
+        long startTimeMs,
+        long deadlineMs
 ) {
 }

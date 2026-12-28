@@ -20,7 +20,10 @@ import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.clients.PubmedIntegrationHttpClient;
+import com.biopatternsg.infrastructure.dtos.AlignedResultDTO;
+import com.biopatternsg.infrastructure.dtos.KbConfigDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
+import com.biopatternsg.infrastructure.dtos.KbEventsByRestrictionRequestDTO;
 import com.biopatternsg.infrastructure.dtos.KbObjectDTO;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -36,6 +39,9 @@ import java.util.Objects;
 @ApplicationScoped
 public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepository {
 
+    private static final String UNRESTRICTED = "UNRESTRICTED";
+    private static final String NO_RESTRICTED = "NO_RESTRICTED";
+
     private final PubmedIntegrationHttpClient pubmedIntegrationHttpClient;
 
     @Inject
@@ -50,9 +56,17 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         }
 
         try {
-            List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByPipeline(pipelineId);
+            KbConfigDTO config = pubmedIntegrationHttpClient.getKbConfig(pipelineId);
+            String restrictionLevel = config != null ? config.restrictionLevel() : null;
+            List<String> alignedObjects = resolveAlignedObjects(pipelineId, restrictionLevel);
+
+            List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByRestriction(
+                    pipelineId,
+                    new KbEventsByRestrictionRequestDTO(restrictionLevel, alignedObjects)
+            );
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No events found in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+                log.debug("No restricted events found in pubmed-integration for pipelineId: {} (restrictionLevel: {})",
+                        LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
                 return Collections.emptyList();
             }
 
@@ -63,14 +77,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Events not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+                log.debug("KB config or restricted events not found (404) in pubmed-integration for pipelineId: {}",
+                        LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration for pipelineId: {}: {}",
+                log.warn("Error calling pubmed-integration restricted events for pipelineId: {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
-            log.warn("Unexpected error fetching events from pubmed-integration for pipelineId: {}: {}",
+            log.warn("Unexpected error fetching restricted events from pubmed-integration for pipelineId: {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
@@ -83,9 +98,10 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         }
 
         try {
-            List<KbObjectDTO> dtos = pubmedIntegrationHttpClient.getAllKbObjects(pipelineId);
+            List<KbObjectDTO> dtos = pubmedIntegrationHttpClient.getBiologicalObjects(pipelineId);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No kb_objects found in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+                log.debug("No biological objects found in pubmed-integration for pipelineId: {}",
+                        LogSanitizer.sanitize(pipelineId));
                 return Collections.emptyList();
             }
 
@@ -96,17 +112,35 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("KB objects not found (404) in pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+                log.debug("Biological objects not found (404) in pubmed-integration for pipelineId: {}",
+                        LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration getAllKbObjects for pipelineId: {}: {}",
+                log.warn("Error calling pubmed-integration getBiologicalObjects for pipelineId: {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
-            log.warn("Unexpected error fetching kb_objects from pubmed-integration for pipelineId: {}: {}",
+            log.warn("Unexpected error fetching biological objects from pubmed-integration for pipelineId: {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
+    }
+
+    private List<String> resolveAlignedObjects(String pipelineId, String restrictionLevel) {
+        if (isUnrestricted(restrictionLevel)) {
+            return List.of();
+        }
+        AlignedResultDTO alignedResult = pubmedIntegrationHttpClient.getAlignedResults(pipelineId);
+        return alignedResult != null && alignedResult.aligned() != null
+                ? alignedResult.aligned()
+                : List.of();
+    }
+
+    private static boolean isUnrestricted(String restrictionLevel) {
+        return restrictionLevel == null
+                || restrictionLevel.isBlank()
+                || UNRESTRICTED.equalsIgnoreCase(restrictionLevel)
+                || NO_RESTRICTED.equalsIgnoreCase(restrictionLevel);
     }
 
     private static KbEvent toKbEvent(KbEventDTO dto) {

@@ -13,22 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.biopatternsg.domain.model;
+package com.biopatternsg.application.services;
+
+import com.biopatternsg.domain.model.PathwayEvent;
 
 import java.util.List;
-import java.util.Map;
 
-public record LegacySearchContext(
-        List<String> objEnlace,
-        List<String> objCierre,
-        Map<String, List<String>> intermediosMap,
-        Map<String, List<String>> eventoEspecialMap,
-        Map<String, List<String>> finalEspecialMap,
-        List<String> ftList,
-        List<String> listaInicio,
-        List<String> listaFin,
-        List<String> objC,
-        List<String> generatedPathways,
-        List<List<String>> generatedObjects
-) {
+/**
+ * Application service responsible for normalizing biological event relations
+ * and deduplicating knowledge-base events while merging supporting PubMed IDs.
+ */
+public interface KnowledgeBaseSummarizerService {
+
+    List<PathwayEvent> summarize(List<PathwayEvent> events);
+
+    String normalizeRelation(String relation);
 }

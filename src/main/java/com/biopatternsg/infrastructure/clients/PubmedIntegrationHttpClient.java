@@ -15,10 +15,14 @@
  */
 package com.biopatternsg.infrastructure.clients;
 
+import com.biopatternsg.infrastructure.dtos.AlignedResultDTO;
+import com.biopatternsg.infrastructure.dtos.KbConfigDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
+import com.biopatternsg.infrastructure.dtos.KbEventsByRestrictionRequestDTO;
 import com.biopatternsg.infrastructure.dtos.KbObjectDTO;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -33,14 +37,27 @@ import java.util.List;
 public interface PubmedIntegrationHttpClient {
 
     @GET
-    @Path("/pubmed/kb-events/{pipelineId}")
-    List<KbEventDTO> getKbEventsByPipeline(
+    @Path("/pubmed/kb-config/{pipelineId}")
+    KbConfigDTO getKbConfig(
             @PathParam("pipelineId") String pipelineId
     );
 
     @GET
-    @Path("/pubmed/kb-objects/{pipelineId}/all")
-    List<KbObjectDTO> getAllKbObjects(
+    @Path("/pubmed/aligned-results/{pipelineId}")
+    AlignedResultDTO getAlignedResults(
+            @PathParam("pipelineId") String pipelineId
+    );
+
+    @POST
+    @Path("/pubmed/kb-events/{pipelineId}/by-restriction")
+    List<KbEventDTO> getKbEventsByRestriction(
+            @PathParam("pipelineId") String pipelineId,
+            KbEventsByRestrictionRequestDTO request
+    );
+
+    @GET
+    @Path("/pubmed/biological-objects/{pipelineId}")
+    List<KbObjectDTO> getBiologicalObjects(
             @PathParam("pipelineId") String pipelineId
     );
 }

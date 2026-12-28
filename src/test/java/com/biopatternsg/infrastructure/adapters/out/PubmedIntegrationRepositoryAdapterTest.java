@@ -18,7 +18,10 @@ package com.biopatternsg.infrastructure.adapters.out;
 import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.infrastructure.clients.PubmedIntegrationHttpClient;
+import com.biopatternsg.infrastructure.dtos.AlignedResultDTO;
+import com.biopatternsg.infrastructure.dtos.KbConfigDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
+import com.biopatternsg.infrastructure.dtos.KbEventsByRestrictionRequestDTO;
 import com.biopatternsg.infrastructure.dtos.KbObjectDTO;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -45,11 +48,18 @@ class PubmedIntegrationRepositoryAdapterTest {
     private PubmedIntegrationRepositoryAdapter adapter;
 
     @Test
-    @DisplayName("getEventsByPipeline maps DTOs to domain KbEvent correctly")
-    void testGetEventsByPipeline_Success() {
+    @DisplayName("getEventsByPipeline fetches kb-config, aligned-results and filtered kb-events by restriction")
+    void testGetEventsByPipeline_RestrictedSuccess() {
         KbEventDTO dto1 = new KbEventDTO("pipe-1", "BRCA1", "BINDS_TO", "RAD51", List.of("12345"));
         KbEventDTO dto2 = new KbEventDTO("pipe-1", "TP53", "ACTIVATES", "MDM2", List.of("67890"));
-        when(pubmedIntegrationHttpClient.getKbEventsByPipeline("pipe-1")).thenReturn(List.of(dto1, dto2));
+        when(pubmedIntegrationHttpClient.getKbConfig("pipe-1"))
+                .thenReturn(new KbConfigDTO("cfg-1", "pipe-1", "VERY_RESTRICTED"));
+        when(pubmedIntegrationHttpClient.getAlignedResults("pipe-1"))
+                .thenReturn(new AlignedResultDTO("pipe-1", List.of("BRCA1", "RAD51", "TP53", "MDM2")));
+        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+                "pipe-1",
+                new KbEventsByRestrictionRequestDTO("VERY_RESTRICTED", List.of("BRCA1", "RAD51", "TP53", "MDM2"))))
+                .thenReturn(List.of(dto1, dto2));
 
         List<KbEvent> result = adapter.getEventsByPipeline("pipe-1");
 
@@ -60,13 +70,35 @@ class PubmedIntegrationRepositoryAdapterTest {
     }
 
     @Test
+    @DisplayName("getEventsByPipeline skips aligned-results when restrictionLevel is UNRESTRICTED")
+    void testGetEventsByPipeline_UnrestrictedSkipsAligned() {
+        KbEventDTO dto = new KbEventDTO("pipe-u", "A", "association", "B", List.of("999"));
+        when(pubmedIntegrationHttpClient.getKbConfig("pipe-u"))
+                .thenReturn(new KbConfigDTO("cfg-u", "pipe-u", "UNRESTRICTED"));
+        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+                "pipe-u",
+                new KbEventsByRestrictionRequestDTO("UNRESTRICTED", List.of())))
+                .thenReturn(List.of(dto));
+
+        List<KbEvent> result = adapter.getEventsByPipeline("pipe-u");
+
+        assertEquals(1, result.size());
+        verify(pubmedIntegrationHttpClient, never()).getAlignedResults(anyString());
+    }
+
+    @Test
     @DisplayName("getEventsByPipeline handles empty or 404 response gracefully")
     void testGetEventsByPipeline_EmptyAnd404() {
-        when(pubmedIntegrationHttpClient.getKbEventsByPipeline("pipe-1")).thenReturn(Collections.emptyList());
+        when(pubmedIntegrationHttpClient.getKbConfig("pipe-1"))
+                .thenReturn(new KbConfigDTO("cfg-1", "pipe-1", "UNRESTRICTED"));
+        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+                "pipe-1",
+                new KbEventsByRestrictionRequestDTO("UNRESTRICTED", List.of())))
+                .thenReturn(Collections.emptyList());
         assertTrue(adapter.getEventsByPipeline("pipe-1").isEmpty());
 
         Response response = Response.status(404).build();
-        when(pubmedIntegrationHttpClient.getKbEventsByPipeline("pipe-2"))
+        when(pubmedIntegrationHttpClient.getKbConfig("pipe-2"))
                 .thenThrow(new WebApplicationException(response));
         assertTrue(adapter.getEventsByPipeline("pipe-2").isEmpty());
 
@@ -75,12 +107,12 @@ class PubmedIntegrationRepositoryAdapterTest {
     }
 
     @Test
-    @DisplayName("getAllKbObjects maps meshRoles and confirmedRoles to domain KbObject correctly")
+    @DisplayName("getAllKbObjects calls restricted biological-objects endpoint and maps meshRoles and confirmedRoles")
     void testGetAllKbObjects_Success() {
         KbObjectDTO dto = new KbObjectDTO(
                 "TP53", List.of("P53"), List.of("gene"), List.of("PROTEIN"), List.of("TRANSCRIPTION_FACTOR")
         );
-        when(pubmedIntegrationHttpClient.getAllKbObjects("pipe-1")).thenReturn(List.of(dto));
+        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-1")).thenReturn(List.of(dto));
 
         List<KbObject> result = adapter.getAllKbObjects("pipe-1");
 
@@ -101,10 +133,10 @@ class PubmedIntegrationRepositoryAdapterTest {
         assertTrue(adapter.getAllKbObjects(null).isEmpty());
         assertTrue(adapter.getAllKbObjects("  ").isEmpty());
 
-        when(pubmedIntegrationHttpClient.getAllKbObjects("pipe-1")).thenReturn(Collections.emptyList());
+        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-1")).thenReturn(Collections.emptyList());
         assertTrue(adapter.getAllKbObjects("pipe-1").isEmpty());
 
-        when(pubmedIntegrationHttpClient.getAllKbObjects("pipe-err"))
+        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-err"))
                 .thenThrow(new RuntimeException("Error"));
         assertTrue(adapter.getAllKbObjects("pipe-err").isEmpty());
     }

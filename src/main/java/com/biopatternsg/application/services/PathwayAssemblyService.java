@@ -13,14 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.biopatternsg.domain.port.in;
+package com.biopatternsg.application.services;
 
-import java.util.Map;
+import com.biopatternsg.domain.model.PathwayAssemblyRequest;
+
+import java.util.Set;
 
 /**
- * Inbound port for legacy file-based pathway generation.
+ * Application service responsible for assembling unique raw biological pathways
+ * (short 2-3 event patterns and bounded multi-step DFS paths) from Prolog-extracted events.
  */
-public interface GeneratePathwaysFromFiles {
+public interface PathwayAssemblyService {
 
-    Map<String, Object> generateFromFiles();
+    Set<String> assembleUniquePathways(PathwayAssemblyRequest request);
 }

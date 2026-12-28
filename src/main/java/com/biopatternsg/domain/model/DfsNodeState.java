@@ -16,8 +16,8 @@
 package com.biopatternsg.domain.model;
 
 public record DfsNodeState(
-        String objini,
-        String patron,
+        String currentNode,
+        String currentPattern,
         int currentDepth
 ) {
 }

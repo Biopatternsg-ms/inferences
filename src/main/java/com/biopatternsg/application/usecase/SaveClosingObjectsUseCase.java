@@ -93,7 +93,7 @@ public class SaveClosingObjectsUseCase implements SaveClosingObjects {
 
         DynamicExecutionResult result;
         try {
-            result = runPipelineInference.runPipelineInference(inferenceCommand);
+            result = runPipelineInference.execute(inferenceCommand);
         } catch (Throwable t) {
             handleInferenceFailure(pipelineId, userId, t);
             throw wrapOrRethrow(t);

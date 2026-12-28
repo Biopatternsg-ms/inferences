@@ -16,15 +16,12 @@
 package com.biopatternsg.domain.port.in;
 
 import com.biopatternsg.domain.model.DynamicExecutionResult;
-import com.biopatternsg.domain.model.DynamicInferenceInput;
 import com.biopatternsg.domain.model.PipelineInferenceCommand;
 
 /**
- * Inbound port for executing dynamic and production pipeline pathway inference.
+ * Inbound port for executing production biological pathway inference for a pipeline.
  */
 public interface RunPipelineInference {
 
-    DynamicExecutionResult runDynamicInference(DynamicInferenceInput input);
-
-    DynamicExecutionResult runPipelineInference(PipelineInferenceCommand command);
+    DynamicExecutionResult execute(PipelineInferenceCommand command);
 }

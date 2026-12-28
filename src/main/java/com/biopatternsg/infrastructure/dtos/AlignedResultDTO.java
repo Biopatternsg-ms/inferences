@@ -13,13 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.biopatternsg.domain.port.in;
+package com.biopatternsg.infrastructure.dtos;
 
-import com.biopatternsg.domain.model.Inference;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-import java.util.Optional;
+import java.util.List;
 
-public interface GetInferenceById {
-
-    Optional<Inference> execute(String id);
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record AlignedResultDTO(
+        String pipelineId,
+        List<String> aligned
+) {
 }

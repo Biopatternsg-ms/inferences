@@ -13,15 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.biopatternsg.domain.model;
+package com.biopatternsg.infrastructure.dtos;
 
-/**
- * Immutable request encapsulating file paths and target object for legacy SWI-Prolog queries.
- */
-public record PrologQueryRequest(
-        String pathwaysObjectsPath,
-        String kBasePath,
-        String rulesPath,
-        String targetObject
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record KbConfigDTO(
+        String id,
+        String pipelineId,
+        String restrictionLevel
 ) {
 }

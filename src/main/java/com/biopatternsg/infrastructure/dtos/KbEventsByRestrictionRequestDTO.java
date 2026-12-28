@@ -13,13 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.biopatternsg.domain.port.in;
-
-import com.biopatternsg.domain.model.Inference;
+package com.biopatternsg.infrastructure.dtos;
 
 import java.util.List;
 
-public interface GetAllInferences {
-
-    List<Inference> execute();
+public record KbEventsByRestrictionRequestDTO(
+        String restrictionLevel,
+        List<String> alignedObjects
+) {
 }
