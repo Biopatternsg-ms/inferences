@@ -31,6 +31,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 final class ShortPathwayAssembler {
 
+    private static final Set<String> REGULATORY_RELATIONS = Set.of(
+            "positive_correlation",
+            "negative_correlation",
+            "regulate",
+            "cause",
+            "stimulate",
+            "stimulation",
+            "inhibit",
+            "inhibition",
+            "prevent",
+            "prevention"
+    );
+
     private final int maxPathwaysLimit;
 
     ShortPathwayAssembler(int maxPathwaysLimit) {
@@ -61,6 +74,9 @@ final class ShortPathwayAssembler {
             if (ctx.limitReached().get()) {
                 return;
             }
+            if (closingObject.equals(linkObject)) {
+                continue;
+            }
             List<String> specialRelations = ctx.specialEventsByPair()
                     .getOrDefault(linkObject + "->" + closingObject, Collections.emptyList());
             for (String relation : specialRelations) {
@@ -81,10 +97,11 @@ final class ShortPathwayAssembler {
 
         for (String startEvent : candidateStartEvents) {
             String startSource = PathwayEventStringParser.eventSource(startEvent);
-            if (twoEventValid && !special.closingObject().equals(startSource)) {
-                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), startEvent + ";" + closingSegment)) {
-                    return;
-                }
+            if (special.closingObject().equals(startSource)) {
+                continue;
+            }
+            if (twoEventValid && addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), startEvent + ";" + closingSegment)) {
+                return;
             }
             if (collectThreeEventTriangles(
                     ctx, startEvent + ";" + closingSegment, new ThreeEventTarget(startSource, special.closingObject()))) {
@@ -100,12 +117,11 @@ final class ShortPathwayAssembler {
         List<String> specialEndRelations = ctx.specialEndEventsByPair()
                 .getOrDefault(target.startSource() + "->" + target.closingObject(), Collections.emptyList());
         for (String specialEndRelation : specialEndRelations) {
-            if (isRegulatoryRelation(specialEndRelation)) {
-                String pattern = baseTwoEventPattern + ";" + target.startSource()
-                        + "," + specialEndRelation + "," + target.closingObject();
-                if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), pattern)) {
-                    return true;
-                }
+            String pattern = baseTwoEventPattern + ";" + target.startSource()
+                    + "," + specialEndRelation + "," + target.closingObject();
+            if (isRegulatoryRelation(specialEndRelation)
+                    && addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), pattern)) {
+                return true;
             }
         }
         return false;
@@ -125,14 +141,7 @@ final class ShortPathwayAssembler {
     }
 
     private static boolean isRegulatoryRelation(String relation) {
-        String classified = classifyEvent(relation);
-        return "regulate".equals(classified) || "inhibit".equals(classified);
-    }
-
-    private static String classifyEvent(String relation) {
-        if ("cause".equals(relation) || "positive_correlation".equals(relation)) return "positive_correlation";
-        if ("inhibition".equals(relation) || "negative_correlation".equals(relation)) return "negative_correlation";
-        return relation;
+        return relation != null && REGULATORY_RELATIONS.contains(relation);
     }
 
     private record SpecialLinkEvent(String linkObject, String relation, String closingObject) {

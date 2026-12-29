@@ -72,4 +72,28 @@ class PathwayAssemblyServiceImplTest {
 
         assertEquals(1, pathways.size());
     }
+
+    @Test
+    @DisplayName("Should assemble 2-event and 3-event short pathways for positive_correlation and negative_correlation while skipping self-loops")
+    void shouldAssembleRegulatoryShortPathwaysAndSkipSelfLoops() {
+        PathwayAssemblyService service = new PathwayAssemblyServiceImpl(100, 30);
+        long now = System.currentTimeMillis();
+
+        PrologExtractedEvents extracted = new PrologExtractedEvents(
+                List.of("'OXYSTEROLS',association,'NR1H2'", "'OXYSTEROLS',association,'CYP7A1'"),
+                List.of("'NR1H2',positive_correlation,'CYP7A1'"),
+                List.of(),
+                List.of("'NR1H2',positive_correlation,'CYP7A1'", "'CYP7A1',positive_correlation,'CYP7A1'"),
+                List.of("'OXYSTEROLS',positive_correlation,'CYP7A1'", "'OXYSTEROLS',negative_correlation,'CYP7A1'"),
+                5L
+        );
+
+        Set<String> pathways = service.assembleUniquePathways(
+                new PathwayAssemblyRequest("pipe-reg", extracted, 5, now, now + 30_000L));
+
+        assertEquals(3, pathways.size());
+        assertTrue(pathways.contains("'OXYSTEROLS',association,'NR1H2';'NR1H2',positive_correlation,'CYP7A1'"));
+        assertTrue(pathways.contains("'OXYSTEROLS',association,'NR1H2';'NR1H2',positive_correlation,'CYP7A1';'OXYSTEROLS',positive_correlation,'CYP7A1'"));
+        assertTrue(pathways.contains("'OXYSTEROLS',association,'NR1H2';'NR1H2',positive_correlation,'CYP7A1';'OXYSTEROLS',negative_correlation,'CYP7A1'"));
+    }
 }
