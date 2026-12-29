@@ -86,30 +86,35 @@ final class MultiStepDfsPathwayAssembler {
         }
 
         visitedInPath.add(state.currentNode());
-        for (String intermediateEvent : ctx.intermediateEventsBySource().getOrDefault(state.currentNode(), Collections.emptyList())) {
-            if (ctx.limitReached().get()) {
-                break;
-            }
-            String destination = PathwayEventStringParser.eventDestination(intermediateEvent);
-            if (visitedInPath.contains(destination)
-                    || !hasRemainingClosingObject(ctx.closingObjects(), visitedInPath, destination)) {
-                continue;
-            }
-            String nextPattern = state.currentPattern() + ";" + intermediateEvent;
-            if (ctx.endEventSources().contains(destination)) {
-                visitedInPath.add(destination);
-                chainCompletedPathway(ctx, visitedInPath, nextPattern);
-                visitedInPath.remove(destination);
-                if (ctx.limitReached().get()) {
-                    break;
-                }
-            }
-            if (state.currentDepth() < ctx.maxAllowedDepth()) {
-                exploreIntermediatePathsDfs(
-                        ctx, visitedInPath, new DfsNodeState(destination, nextPattern, state.currentDepth() + 1));
-            }
+        List<String> outgoingEvents = ctx.intermediateEventsBySource()
+                .getOrDefault(state.currentNode(), Collections.emptyList());
+        for (int i = 0; i < outgoingEvents.size() && !ctx.limitReached().get(); i++) {
+            exploreIntermediateEvent(ctx, visitedInPath, new EdgeExploration(state, outgoingEvents.get(i)));
         }
         visitedInPath.remove(state.currentNode());
+    }
+
+    private void exploreIntermediateEvent(
+            TraversalContext ctx,
+            Set<String> visitedInPath,
+            EdgeExploration exploration) {
+        DfsNodeState state = exploration.state();
+        String intermediateEvent = exploration.intermediateEvent();
+        String destination = PathwayEventStringParser.eventDestination(intermediateEvent);
+        if (visitedInPath.contains(destination)
+                || !hasRemainingClosingObject(ctx.closingObjects(), visitedInPath, destination)) {
+            return;
+        }
+        String nextPattern = state.currentPattern() + ";" + intermediateEvent;
+        if (ctx.endEventSources().contains(destination)) {
+            visitedInPath.add(destination);
+            chainCompletedPathway(ctx, visitedInPath, nextPattern);
+            visitedInPath.remove(destination);
+        }
+        if (!ctx.limitReached().get() && state.currentDepth() < ctx.maxAllowedDepth()) {
+            exploreIntermediatePathsDfs(
+                    ctx, visitedInPath, new DfsNodeState(destination, nextPattern, state.currentDepth() + 1));
+        }
     }
 
     private boolean isDfsBudgetExhausted(TraversalContext ctx) {
@@ -169,10 +174,9 @@ final class MultiStepDfsPathwayAssembler {
             for (String endEvent : candidateEndEvents) {
                 String fullPattern = pattern + ";" + endEvent;
                 List<String> objects = PathwayEventStringParser.extractPathwayObjects(fullPattern);
-                if (ctx.closingObjectSet().contains(objects.get(objects.size() - 1))) {
-                    if (addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), fullPattern)) {
-                        return;
-                    }
+                if (ctx.closingObjectSet().contains(objects.get(objects.size() - 1))
+                        && addPathwayOrStop(ctx.uniquePathways(), ctx.limitReached(), fullPattern)) {
+                    return;
                 }
             }
         }
@@ -212,5 +216,8 @@ final class MultiStepDfsPathwayAssembler {
     }
 
     private record DfsProgressSnapshot(int index, int total, long lastLogTimeMs) {
+    }
+
+    private record EdgeExploration(DfsNodeState state, String intermediateEvent) {
     }
 }
