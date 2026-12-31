@@ -20,7 +20,7 @@ import com.biopatternsg.domain.model.KbObject;
 
 import java.util.List;
 
-public interface PubmedIntegrationRepository {
+public interface KnowledgeBaseServiceRepository {
     List<KbEvent> getEventsByPipeline(String pipelineId);
     List<KbObject> getAllKbObjects(String pipelineId);
 }

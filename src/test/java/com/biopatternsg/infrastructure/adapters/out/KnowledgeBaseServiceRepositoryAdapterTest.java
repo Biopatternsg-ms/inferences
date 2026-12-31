@@ -17,7 +17,7 @@ package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.model.KbObject;
-import com.biopatternsg.infrastructure.clients.PubmedIntegrationHttpClient;
+import com.biopatternsg.infrastructure.clients.KnowledgeBaseServiceHttpClient;
 import com.biopatternsg.infrastructure.dtos.AlignedResultDTO;
 import com.biopatternsg.infrastructure.dtos.KbConfigDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
@@ -39,24 +39,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-class PubmedIntegrationRepositoryAdapterTest {
+class KnowledgeBaseServiceRepositoryAdapterTest {
 
     @Mock
-    private PubmedIntegrationHttpClient pubmedIntegrationHttpClient;
+    private KnowledgeBaseServiceHttpClient knowledgeBaseServiceHttpClient;
 
     @InjectMocks
-    private PubmedIntegrationRepositoryAdapter adapter;
+    private KnowledgeBaseServiceRepositoryAdapter adapter;
 
     @Test
-    @DisplayName("getEventsByPipeline fetches kb-config, aligned-results and filtered kb-events by restriction")
+    @DisplayName("getEventsByPipeline fetches kb-config, aligned-results and filtered kb-events by restriction preserving pubmedIds")
     void testGetEventsByPipeline_RestrictedSuccess() {
         KbEventDTO dto1 = new KbEventDTO("pipe-1", "BRCA1", "BINDS_TO", "RAD51", List.of("12345"));
         KbEventDTO dto2 = new KbEventDTO("pipe-1", "TP53", "ACTIVATES", "MDM2", List.of("67890"));
-        when(pubmedIntegrationHttpClient.getKbConfig("pipe-1"))
+        when(knowledgeBaseServiceHttpClient.getKbConfig("pipe-1"))
                 .thenReturn(new KbConfigDTO("cfg-1", "pipe-1", "VERY_RESTRICTED"));
-        when(pubmedIntegrationHttpClient.getAlignedResults("pipe-1"))
+        when(knowledgeBaseServiceHttpClient.getAlignedResults("pipe-1"))
                 .thenReturn(new AlignedResultDTO("pipe-1", List.of("BRCA1", "RAD51", "TP53", "MDM2")));
-        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+        when(knowledgeBaseServiceHttpClient.getKbEventsByRestriction(
                 "pipe-1",
                 new KbEventsByRestrictionRequestDTO("VERY_RESTRICTED", List.of("BRCA1", "RAD51", "TP53", "MDM2"))))
                 .thenReturn(List.of(dto1, dto2));
@@ -66,16 +66,18 @@ class PubmedIntegrationRepositoryAdapterTest {
         assertNotNull(result);
         assertEquals(2, result.size());
         assertEquals("BRCA1", result.get(0).first());
+        assertEquals(List.of("12345"), result.get(0).pubmedIds());
         assertEquals("TP53", result.get(1).first());
+        assertEquals(List.of("67890"), result.get(1).pubmedIds());
     }
 
     @Test
     @DisplayName("getEventsByPipeline skips aligned-results when restrictionLevel is UNRESTRICTED")
     void testGetEventsByPipeline_UnrestrictedSkipsAligned() {
         KbEventDTO dto = new KbEventDTO("pipe-u", "A", "association", "B", List.of("999"));
-        when(pubmedIntegrationHttpClient.getKbConfig("pipe-u"))
+        when(knowledgeBaseServiceHttpClient.getKbConfig("pipe-u"))
                 .thenReturn(new KbConfigDTO("cfg-u", "pipe-u", "UNRESTRICTED"));
-        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+        when(knowledgeBaseServiceHttpClient.getKbEventsByRestriction(
                 "pipe-u",
                 new KbEventsByRestrictionRequestDTO("UNRESTRICTED", List.of())))
                 .thenReturn(List.of(dto));
@@ -83,22 +85,23 @@ class PubmedIntegrationRepositoryAdapterTest {
         List<KbEvent> result = adapter.getEventsByPipeline("pipe-u");
 
         assertEquals(1, result.size());
-        verify(pubmedIntegrationHttpClient, never()).getAlignedResults(anyString());
+        assertEquals(List.of("999"), result.get(0).pubmedIds());
+        verify(knowledgeBaseServiceHttpClient, never()).getAlignedResults(anyString());
     }
 
     @Test
     @DisplayName("getEventsByPipeline handles empty or 404 response gracefully")
     void testGetEventsByPipeline_EmptyAnd404() {
-        when(pubmedIntegrationHttpClient.getKbConfig("pipe-1"))
+        when(knowledgeBaseServiceHttpClient.getKbConfig("pipe-1"))
                 .thenReturn(new KbConfigDTO("cfg-1", "pipe-1", "UNRESTRICTED"));
-        when(pubmedIntegrationHttpClient.getKbEventsByRestriction(
+        when(knowledgeBaseServiceHttpClient.getKbEventsByRestriction(
                 "pipe-1",
                 new KbEventsByRestrictionRequestDTO("UNRESTRICTED", List.of())))
                 .thenReturn(Collections.emptyList());
         assertTrue(adapter.getEventsByPipeline("pipe-1").isEmpty());
 
         Response response = Response.status(404).build();
-        when(pubmedIntegrationHttpClient.getKbConfig("pipe-2"))
+        when(knowledgeBaseServiceHttpClient.getKbConfig("pipe-2"))
                 .thenThrow(new WebApplicationException(response));
         assertTrue(adapter.getEventsByPipeline("pipe-2").isEmpty());
 
@@ -112,7 +115,7 @@ class PubmedIntegrationRepositoryAdapterTest {
         KbObjectDTO dto = new KbObjectDTO(
                 "TP53", List.of("P53"), List.of("gene"), List.of("PROTEIN"), List.of("TRANSCRIPTION_FACTOR")
         );
-        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-1")).thenReturn(List.of(dto));
+        when(knowledgeBaseServiceHttpClient.getBiologicalObjects("pipe-1")).thenReturn(List.of(dto));
 
         List<KbObject> result = adapter.getAllKbObjects("pipe-1");
 
@@ -133,10 +136,10 @@ class PubmedIntegrationRepositoryAdapterTest {
         assertTrue(adapter.getAllKbObjects(null).isEmpty());
         assertTrue(adapter.getAllKbObjects("  ").isEmpty());
 
-        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-1")).thenReturn(Collections.emptyList());
+        when(knowledgeBaseServiceHttpClient.getBiologicalObjects("pipe-1")).thenReturn(Collections.emptyList());
         assertTrue(adapter.getAllKbObjects("pipe-1").isEmpty());
 
-        when(pubmedIntegrationHttpClient.getBiologicalObjects("pipe-err"))
+        when(knowledgeBaseServiceHttpClient.getBiologicalObjects("pipe-err"))
                 .thenThrow(new RuntimeException("Error"));
         assertTrue(adapter.getAllKbObjects("pipe-err").isEmpty());
     }
