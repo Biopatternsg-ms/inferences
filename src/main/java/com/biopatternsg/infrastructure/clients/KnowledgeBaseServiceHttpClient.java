@@ -31,32 +31,32 @@ import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 
 import java.util.List;
 
-@RegisterRestClient(configKey = "pubmed-integration-api")
+@RegisterRestClient(configKey = "knowledge-base-service-api")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-public interface PubmedIntegrationHttpClient {
+public interface KnowledgeBaseServiceHttpClient {
 
     @GET
-    @Path("/pubmed/kb-config/{pipelineId}")
+    @Path("/knowledge-base/kb-config/{pipelineId}")
     KbConfigDTO getKbConfig(
             @PathParam("pipelineId") String pipelineId
     );
 
     @GET
-    @Path("/pubmed/aligned-results/{pipelineId}")
+    @Path("/knowledge-base/aligned-results/{pipelineId}")
     AlignedResultDTO getAlignedResults(
             @PathParam("pipelineId") String pipelineId
     );
 
     @POST
-    @Path("/pubmed/kb-events/{pipelineId}/by-restriction")
+    @Path("/knowledge-base/kb-events/{pipelineId}/by-restriction")
     List<KbEventDTO> getKbEventsByRestriction(
             @PathParam("pipelineId") String pipelineId,
             KbEventsByRestrictionRequestDTO request
     );
 
     @GET
-    @Path("/pubmed/biological-objects/{pipelineId}")
+    @Path("/knowledge-base/biological-objects/{pipelineId}")
     List<KbObjectDTO> getBiologicalObjects(
             @PathParam("pipelineId") String pipelineId
     );

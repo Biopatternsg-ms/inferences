@@ -161,14 +161,14 @@ Definir las entidades de base de datos en el paquete `com.biopatternsg.infrastru
    }
    ```
 6. **`KbEventCollection.java`** (`@MongoEntity(collection = "kb_events")`):
-   * Espejo exacto de la colección alimentada por `pubmed-integration`:
+   * Espejo exacto de la colección alimentada por `knowledge-base-service`:
      * `String pipelineId`
      * `String first`
      * `String relation`
      * `String second`
-     * `List<String> pubmedIds` (incluido para compatibilidad total con el esquema de `pubmed-integration` y trazabilidad bibliográfica).
+     * `List<String> pubmedIds` (incluido para compatibilidad total con el esquema de `knowledge-base-service` y trazabilidad bibliográfica).
 7. **`KbObjectCollection.java`** (`@MongoEntity(collection = "kb_objects")`):
-   * Espejo exacto de la colección alimentada por `pubmed-integration`:
+   * Espejo exacto de la colección alimentada por `knowledge-base-service`:
      * `String pipelineId`
      * `String name`
      * `List<String> synonyms`
@@ -297,7 +297,7 @@ Exponer el endpoint principal de producción que recibe el `pipelineId`, el `use
      "maxDepth": 10
    }
    ```
-   * **Nota sobre `user` y `@HeaderParam("x-user-id")`:** Si el header `x-user-id` viene presente (estándar usado por `config-and-control` y `pubmed-integration`), se toma como fallback cuando `request.user` sea nulo o vacío.
+   * **Nota sobre `user` y `@HeaderParam("x-user-id")`:** Si el header `x-user-id` viene presente (estándar usado por `config-and-control` y `knowledge-base-service`), se toma como fallback cuando `request.user` sea nulo o vacío.
    * **Nota sobre `restrictedObjects`:** Si viene vacío o nulo, se usan todos los objetos del `pipelineId` (o `alignedExpertObjects` si aplica).
    * **Nota sobre `closingObjects` (Objetos de Cierre):** Si el usuario envía objetos específicos (ej. `["IRF3"]`), solo se generan caminos que cierren en ellos. Si viene vacío o nulo (como en el caso de prueba de COVID-19), se toman automáticamente todos los destinos válidos de `final_rule`.
    * **Nota sobre `summarizeKb`:** Por defecto `false` (usa las relaciones exactas de `kb_events`, igual que en el caso COVID-19). Si es `true`, aplica la reducción semántica `clasificarevento` antes de inferir.

@@ -19,7 +19,7 @@ import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.model.KbObject;
 import com.biopatternsg.domain.model.PathwayEvent;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
-import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseServiceRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
 import com.biopatternsg.infrastructure.mapper.PathwayMapper;
 import com.biopatternsg.infrastructure.mongo.KbEventCollection;
@@ -38,7 +38,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
 
-    private final PubmedIntegrationRepository pubmedIntegrationRepository;
+    private final KnowledgeBaseServiceRepository knowledgeBaseServiceRepository;
 
     @Override
     public List<PathwayEvent> findEventsByPipelineId(String pipelineId) {
@@ -46,19 +46,19 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
             return List.of();
         }
 
-        if (pubmedIntegrationRepository != null) {
-            log.info("Fetching kb_events from pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+        if (knowledgeBaseServiceRepository != null) {
+            log.info("Fetching kb_events from knowledge-base-service for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             try {
-                List<KbEvent> events = pubmedIntegrationRepository.getEventsByPipeline(pipelineId);
+                List<KbEvent> events = knowledgeBaseServiceRepository.getEventsByPipeline(pipelineId);
                 if (events != null && !events.isEmpty()) {
-                    log.info("Retrieved {} kb_events from pubmed-integration for pipelineId: {}",
+                    log.info("Retrieved {} kb_events from knowledge-base-service for pipelineId: {}",
                             events.size(), LogSanitizer.sanitize(pipelineId));
                     return events.stream()
                             .map(KnowledgeBaseRepositoryAdapter::toPathwayEvent)
                             .toList();
                 }
             } catch (Exception e) {
-                log.warn("Could not retrieve events from pubmed-integration for pipelineId {}: {}",
+                log.warn("Could not retrieve events from knowledge-base-service for pipelineId {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
         }
@@ -81,17 +81,17 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
             return List.of();
         }
 
-        if (pubmedIntegrationRepository != null) {
-            log.info("Fetching kb_objects from pubmed-integration for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
+        if (knowledgeBaseServiceRepository != null) {
+            log.info("Fetching kb_objects from knowledge-base-service for pipelineId: {}", LogSanitizer.sanitize(pipelineId));
             try {
-                List<KbObject> objects = pubmedIntegrationRepository.getAllKbObjects(pipelineId);
+                List<KbObject> objects = knowledgeBaseServiceRepository.getAllKbObjects(pipelineId);
                 if (objects != null && !objects.isEmpty()) {
-                    log.info("Retrieved {} kb_objects from pubmed-integration for pipelineId: {}",
+                    log.info("Retrieved {} kb_objects from knowledge-base-service for pipelineId: {}",
                             objects.size(), LogSanitizer.sanitize(pipelineId));
                     return objects;
                 }
             } catch (Exception e) {
-                log.warn("Could not retrieve kb_objects from pubmed-integration for pipelineId {}: {}",
+                log.warn("Could not retrieve kb_objects from knowledge-base-service for pipelineId {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
         }
@@ -110,12 +110,12 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
 
     @Override
     public Map<String, List<String>> findPubmedMapByPipelineId(String pipelineId) {
-        if (pipelineId == null || pipelineId.isBlank() || pubmedIntegrationRepository == null) {
+        if (pipelineId == null || pipelineId.isBlank() || knowledgeBaseServiceRepository == null) {
             return Collections.emptyMap();
         }
         Map<String, List<String>> map = new LinkedHashMap<>();
         try {
-            List<KbEvent> events = pubmedIntegrationRepository.getEventsByPipeline(pipelineId);
+            List<KbEvent> events = knowledgeBaseServiceRepository.getEventsByPipeline(pipelineId);
             if (events != null && !events.isEmpty()) {
                 for (KbEvent ev : events) {
                     List<String> pmids = ev.pubmedIds() != null ? ev.pubmedIds() : List.of();
@@ -131,7 +131,7 @@ public class KnowledgeBaseRepositoryAdapter implements KnowledgeBaseRepository {
                 }
             }
         } catch (Exception e) {
-            log.warn("Could not retrieve events from pubmed-integration for pubmed map for pipelineId {}: {}",
+            log.warn("Could not retrieve events from knowledge-base-service for pubmed map for pipelineId {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
         }
         return map;

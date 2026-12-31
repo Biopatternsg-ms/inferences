@@ -10,7 +10,7 @@
 
 ## 1. Propósito del Servicio
 
-`inferences` es el microservicio encargado de la **configuración de parámetros de inferencia, selección de objetos de cierre (*closing objects*) y ejecución concurrente del motor lógico SWI-Prolog para descubrir, agrupar y consolidar rutas biológicas (*pathways*)** dentro del ecosistema **BioPatternsG**, consumiendo la Base de Conocimiento curada (`kb_objects` / `kb_events`) desde `pubmed-integration` en modo solo-lectura (ADR-001). Sus responsabilidades principales incluyen:
+`inferences` es el microservicio encargado de la **configuración de parámetros de inferencia, selección de objetos de cierre (*closing objects*) y ejecución concurrente del motor lógico SWI-Prolog para descubrir, agrupar y consolidar rutas biológicas (*pathways*)** dentro del ecosistema **BioPatternsG**, consumiendo la Base de Conocimiento curada (`kb_objects` / `kb_events`) desde `knowledge-base-service` en modo solo-lectura (ADR-001). Sus responsabilidades principales incluyen:
 
 1. **Configuración de Inferencias (`CONFIGURE_INFERENCES`):** Persiste y consulta la configuración de inferencia por `pipelineId` (`summarizeKb`, `maxDepth` en rango `1..20`, roles de inicio/intermedios/fin y opcionalmente `closingObjects`) en MongoDB (`inferences`) y notifica a `config-and-control` con métricas exclusivamente de inferencia.
 2. **Selección de Objetos de Cierre y Disparo de Inferencia (`SELECT_CLOSING_OBJECTS` / `INFER_PATHWAYS`):** Guarda los `closingObjects` objetivo, filtra objetos de cierre consultados contra `kb_objects` con roles activos (`confirmedRoles` → `meshRoles`) y dispara de forma asíncrona la ejecución de inferencia en RAM con SWI-Prolog (`POST /inferences/closing-objects/{pipelineId}`).
@@ -64,7 +64,7 @@
 |   - MongoDB Panache (infrastructure.mongo.*): InferenceCollection, PathwayCollection,             |
 |     GroupedPathwayCollection, PathwayGraphCollection, KbEventCollection, KbObjectCollection       |
 |   - Internal Microservices (REST Clients): OntologiesRepositoryAdapter,                           |
-|     PubmedIntegrationRepositoryAdapter, ConfigAndControlRepositoryAdapter                         |
+|     KnowledgeBaseServiceRepositoryAdapter, ConfigAndControlRepositoryAdapter                      |
 |   - Native Engine: SwiPrologCliExecutorAdapter (subprocesos aislados `swipl`)                     |
 +---------------------------------------------------------------------------------------------------+
 ```
@@ -82,7 +82,7 @@ com.biopatternsg/
 │       ├── in/                              <-- Puertos de Entrada (7 interfaces de Casos de Uso)
 │       └── out/
 │           ├── PrologInferencePort.java     <-- Puerto de salida hacia el motor SWI-Prolog
-│           └── repositories/                <-- Puertos de persistencia y servicios internos (InferenceRepository, PathwayRepository, KnowledgeBaseRepository, OntologiesRepository, PubmedIntegrationRepository, ConfigAndControlRepository)
+│           └── repositories/                <-- Puertos de persistencia y servicios internos (InferenceRepository, PathwayRepository, KnowledgeBaseRepository, OntologiesRepository, KnowledgeBaseServiceRepository, ConfigAndControlRepository)
 │
 ├── application/                             <-- Capa de Aplicación
 │   └── usecase/                             <-- Casos de uso concretos (*UseCase.java)
@@ -91,7 +91,7 @@ com.biopatternsg/
     ├── adapters/
     │   ├── in/restcontrollers/              <-- Controladores REST (InferenceController)
     │   └── out/                             <-- Adaptadores de persistencia, REST y Prolog (*Adapter.java)
-    ├── clients/                             <-- Clientes MicroProfile REST (ConfigAndControlHttpClient, OntologiesHttpClient, PubmedIntegrationHttpClient)
+    ├── clients/                             <-- Clientes MicroProfile REST (ConfigAndControlHttpClient, OntologiesHttpClient, KnowledgeBaseServiceHttpClient)
     ├── dtos/                                <-- DTOs de entrada/salida y clientes REST
     ├── filters/                             <-- Filtros JAX-RS (InferencesPathFilter)
     ├── mapper/                              <-- Mappers entre capas (InferenceMapper, PathwayMapper)
@@ -156,7 +156,7 @@ Ubicación: `com.biopatternsg.application.usecase.*`
 
 Configuradas en `src/main/resources/application.properties`:
 - **`config-and-control` (`config-and-control-api`):** Actualiza el estado y métricas de los pasos del pipeline (`CONFIGURE_INFERENCES`, `SELECT_CLOSING_OBJECTS`, `INFER_PATHWAYS`).
-- **`pubmed-integration` (`pubmed-integration-api`):** Consumido en modo solo-lectura para obtener eventos KB por pipeline (`kb_events`) y objetos KB curados (`kb_objects` con `meshRoles` y `confirmedRoles`).
+- **`knowledge-base-service` (`knowledge-base-service-api`):** Consumido en modo solo-lectura (`/knowledge-base/*`) para obtener configuración KB, resultados alineados, eventos KB restringidos por pipeline (`kb_events`) y objetos KB curados (`kb_objects` con `meshRoles` y `confirmedRoles`).
 
 ---
 

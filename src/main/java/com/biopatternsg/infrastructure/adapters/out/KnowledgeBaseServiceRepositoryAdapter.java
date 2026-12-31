@@ -17,9 +17,9 @@ package com.biopatternsg.infrastructure.adapters.out;
 
 import com.biopatternsg.domain.model.KbEvent;
 import com.biopatternsg.domain.model.KbObject;
-import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseServiceRepository;
 import com.biopatternsg.domain.util.LogSanitizer;
-import com.biopatternsg.infrastructure.clients.PubmedIntegrationHttpClient;
+import com.biopatternsg.infrastructure.clients.KnowledgeBaseServiceHttpClient;
 import com.biopatternsg.infrastructure.dtos.AlignedResultDTO;
 import com.biopatternsg.infrastructure.dtos.KbConfigDTO;
 import com.biopatternsg.infrastructure.dtos.KbEventDTO;
@@ -37,16 +37,16 @@ import java.util.Objects;
 
 @Slf4j
 @ApplicationScoped
-public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepository {
+public class KnowledgeBaseServiceRepositoryAdapter implements KnowledgeBaseServiceRepository {
 
     private static final String UNRESTRICTED = "UNRESTRICTED";
     private static final String NO_RESTRICTED = "NO_RESTRICTED";
 
-    private final PubmedIntegrationHttpClient pubmedIntegrationHttpClient;
+    private final KnowledgeBaseServiceHttpClient knowledgeBaseServiceHttpClient;
 
     @Inject
-    public PubmedIntegrationRepositoryAdapter(@RestClient PubmedIntegrationHttpClient pubmedIntegrationHttpClient) {
-        this.pubmedIntegrationHttpClient = pubmedIntegrationHttpClient;
+    public KnowledgeBaseServiceRepositoryAdapter(@RestClient KnowledgeBaseServiceHttpClient knowledgeBaseServiceHttpClient) {
+        this.knowledgeBaseServiceHttpClient = knowledgeBaseServiceHttpClient;
     }
 
     @Override
@@ -56,36 +56,36 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         }
 
         try {
-            KbConfigDTO config = pubmedIntegrationHttpClient.getKbConfig(pipelineId);
+            KbConfigDTO config = knowledgeBaseServiceHttpClient.getKbConfig(pipelineId);
             String restrictionLevel = config != null ? config.restrictionLevel() : null;
             List<String> alignedObjects = resolveAlignedObjects(pipelineId, restrictionLevel);
 
-            List<KbEventDTO> dtos = pubmedIntegrationHttpClient.getKbEventsByRestriction(
+            List<KbEventDTO> dtos = knowledgeBaseServiceHttpClient.getKbEventsByRestriction(
                     pipelineId,
                     new KbEventsByRestrictionRequestDTO(restrictionLevel, alignedObjects)
             );
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No restricted events found in pubmed-integration for pipelineId: {} (restrictionLevel: {})",
+                log.debug("No restricted events found in knowledge-base-service for pipelineId: {} (restrictionLevel: {})",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(restrictionLevel));
                 return Collections.emptyList();
             }
 
             return dtos.stream()
                     .filter(Objects::nonNull)
-                    .map(PubmedIntegrationRepositoryAdapter::toKbEvent)
+                    .map(KnowledgeBaseServiceRepositoryAdapter::toKbEvent)
                     .toList();
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("KB config or restricted events not found (404) in pubmed-integration for pipelineId: {}",
+                log.debug("KB config or restricted events not found (404) in knowledge-base-service for pipelineId: {}",
                         LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration restricted events for pipelineId: {}: {}",
+                log.warn("Error calling knowledge-base-service restricted events for pipelineId: {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
-            log.warn("Unexpected error fetching restricted events from pubmed-integration for pipelineId: {}: {}",
+            log.warn("Unexpected error fetching restricted events from knowledge-base-service for pipelineId: {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
@@ -98,9 +98,9 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         }
 
         try {
-            List<KbObjectDTO> dtos = pubmedIntegrationHttpClient.getBiologicalObjects(pipelineId);
+            List<KbObjectDTO> dtos = knowledgeBaseServiceHttpClient.getBiologicalObjects(pipelineId);
             if (dtos == null || dtos.isEmpty()) {
-                log.debug("No biological objects found in pubmed-integration for pipelineId: {}",
+                log.debug("No biological objects found in knowledge-base-service for pipelineId: {}",
                         LogSanitizer.sanitize(pipelineId));
                 return Collections.emptyList();
             }
@@ -112,15 +112,15 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
 
         } catch (WebApplicationException e) {
             if (e.getResponse() != null && e.getResponse().getStatus() == 404) {
-                log.debug("Biological objects not found (404) in pubmed-integration for pipelineId: {}",
+                log.debug("Biological objects not found (404) in knowledge-base-service for pipelineId: {}",
                         LogSanitizer.sanitize(pipelineId));
             } else {
-                log.warn("Error calling pubmed-integration getBiologicalObjects for pipelineId: {}: {}",
+                log.warn("Error calling knowledge-base-service getBiologicalObjects for pipelineId: {}: {}",
                         LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             }
             return Collections.emptyList();
         } catch (Exception e) {
-            log.warn("Unexpected error fetching biological objects from pubmed-integration for pipelineId: {}: {}",
+            log.warn("Unexpected error fetching biological objects from knowledge-base-service for pipelineId: {}: {}",
                     LogSanitizer.sanitize(pipelineId), LogSanitizer.sanitize(e.getMessage()));
             return Collections.emptyList();
         }
@@ -130,7 +130,7 @@ public class PubmedIntegrationRepositoryAdapter implements PubmedIntegrationRepo
         if (isUnrestricted(restrictionLevel)) {
             return List.of();
         }
-        AlignedResultDTO alignedResult = pubmedIntegrationHttpClient.getAlignedResults(pipelineId);
+        AlignedResultDTO alignedResult = knowledgeBaseServiceHttpClient.getAlignedResults(pipelineId);
         return alignedResult != null && alignedResult.aligned() != null
                 ? alignedResult.aligned()
                 : List.of();

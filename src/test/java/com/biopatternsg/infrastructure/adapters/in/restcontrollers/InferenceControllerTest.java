@@ -32,7 +32,7 @@ import com.biopatternsg.domain.port.out.repositories.ConfigAndControlRepository;
 import com.biopatternsg.domain.port.out.repositories.InferenceRepository;
 import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseRepository;
 import com.biopatternsg.domain.port.out.repositories.PathwayRepository;
-import com.biopatternsg.domain.port.out.repositories.PubmedIntegrationRepository;
+import com.biopatternsg.domain.port.out.repositories.KnowledgeBaseServiceRepository;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ class InferenceControllerTest {
     SaveClosingObjects saveClosingObjects;
 
     @InjectMock
-    PubmedIntegrationRepository pubmedIntegrationRepository;
+    KnowledgeBaseServiceRepository knowledgeBaseServiceRepository;
 
     @InjectMock
     ConfigAndControlRepository configAndControlRepository;
